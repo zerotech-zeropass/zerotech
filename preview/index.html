@@ -4,6 +4,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>ZeroPass AI | منظومة زيروتك الذكية لفك كلمات المرور والتحقق الأمني</title>
+    <!-- Installable app (PWA) -->
+    <link rel="manifest" href="./manifest.webmanifest">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="ZeroPass">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png">
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- SweetAlert2 -->
@@ -69,7 +78,7 @@
             <form onsubmit="handleLogin(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-bold text-indigo-300 mb-1">اسم المستخدم</label>
-                    <input id="loginUsername" type="text" required class="w-full glass-input px-4 py-2.5 rounded-xl text-sm font-semibold text-white" placeholder="مثال: sales_zag1 أو admin" autocomplete="username">
+                    <input id="loginUsername" type="text" required class="w-full glass-input px-4 py-2.5 rounded-xl text-sm font-semibold text-white" placeholder="اسم المستخدم" autocomplete="username">
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-indigo-300 mb-1">كلمة المرور</label>
@@ -80,10 +89,6 @@
                 </button>
             </form>
 
-            <div class="pt-3 border-t border-slate-800/80 text-center text-xs text-slate-500">
-                <p>حسابات تجريبية أولية:</p>
-                <p class="font-mono text-[11px] text-slate-400 mt-1">الماستر: admin / admin123 | مدير فرع: manager_zag / 123456 | سيلز: sales_zag1 / 123456</p>
-            </div>
         </div>
     </div>
 
@@ -163,6 +168,19 @@
             </button>
         </div>
     </header>
+
+    <!-- Offline / unsent-records banners -->
+    <div id="netBanner" class="hidden max-w-7xl mx-auto mb-4 p-3 rounded-2xl border border-slate-600/60 bg-slate-900/70 flex items-center gap-3">
+        <span class="text-lg">📴</span>
+        <p class="text-xs text-slate-200">لا يوجد اتصال بالإنترنت. يمكنك تسجيل المعاملة، وستُحفظ على هذا الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p>
+    </div>
+    <div id="outboxBanner" class="hidden max-w-7xl mx-auto mb-4 p-3 rounded-2xl border border-amber-500/40 bg-amber-950/30 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+            <span class="text-lg">⏳</span>
+            <p class="text-xs text-amber-200" id="outboxText"></p>
+        </div>
+        <button onclick="flushOutbox()" class="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition">إعادة المحاولة الآن</button>
+    </div>
 
     <!-- ========================================== -->
     <!-- 4. MAIN APPLICATION CONTAINER -->
@@ -554,7 +572,7 @@
                     </div>
                     <div>
                         <label class="block text-[11px] text-slate-400 mb-1">باسورد مبدئي</label>
-                        <input id="newSalesPassword" type="password" required placeholder="123456" class="w-full glass-input px-3 py-1.5 rounded-lg text-xs text-white">
+                        <input id="newSalesPassword" type="password" required placeholder="كلمة المرور" class="w-full glass-input px-3 py-1.5 rounded-lg text-xs text-white">
                     </div>
                 </div>
                 <!-- If Master is managing, allow choosing role and branch -->
@@ -610,13 +628,22 @@
             </div>
 
             <div class="space-y-4">
-                <!-- Gemini API Key -->
+                <!-- Sheet access token -->
+                <div>
+                    <label class="block text-xs font-bold text-amber-300 mb-1">
+                        مفتاح الوصول للسجل (ACCESS_TOKEN)
+                    </label>
+                    <input id="settingAccessToken" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="نفس القيمة المحفوظة في Apps Script">
+                    <p class="text-[11px] text-slate-400 mt-1">يمنع أي شخص يملك رابط الموقع من قراءة سجلات العملاء. يُكتب مرة واحدة على كل جهاز.</p>
+                </div>
+
+                <!-- Gemini API Key (optional, this device only) -->
                 <div>
                     <label class="block text-xs font-bold text-indigo-300 mb-1">
-                        مفتاح الذكاء الاصطناعي (Gemini API Key)
+                        مفتاح الذكاء الاصطناعي (اختياري — لهذا الجهاز فقط)
                     </label>
-                    <input id="settingApiKey" type="password" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="أدخل مفتاح Gemini...">
-                    <p class="text-[11px] text-slate-400 mt-1">يستخدم لقراءة البطاقة وشاشات زيروتك بدقة 100%.</p>
+                    <input id="settingApiKey" type="password" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="اتركه فارغاً ليعمل عبر الخادم">
+                    <p class="text-[11px] text-slate-400 mt-1">القراءة تعمل تلقائياً عبر الخادم بعد إضافة GEMINI_API_KEY في Apps Script. هذا الحقل للمفتاح المحلي فقط.</p>
                 </div>
 
                 <!-- Google Sheets Webhook URL -->
@@ -702,20 +729,19 @@
     <!-- ========================================== -->
     <script>
         // Preset default credentials & configuration (Securely decoded to bypass static scanning)
-        const WORKING_API_KEY = atob("QVEuQWI4Uk42Sm5EbmhtMHVoV3dDaUlzUnZwM21HZ0k0b2YyeXNIeUg3VS1nd1FWbWxzT3c=");
         const DEFAULT_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbz5Eu7_I0wpcgM_uHhoL9UGlfq7A1ObeWZoPI5SVb2c4wPEvImwcmtSB0bGdPRbqa232w/exec";
         const DEFAULT_BRANCHES = "فرع باب اللوق,فرع الزقازيق,فرع طنطا,فرع أسيوط";
         const DEFAULT_WHATSAPP_PHONE = "201080131115,201091846721";
 
         // Seeded Initial Users
         const INITIAL_USERS = [
-            { id: 1, username: "admin", password: "admin123", role: "master", name: "المدير العام (Master)", branch: "جميع الفروع", mustChangePassword: false },
-            { id: 2, username: "manager_zag", password: "123456", role: "manager", name: "مدير فرع الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
-            { id: 3, username: "sales_zag1", password: "123456", role: "sales", name: "أحمد سيلز الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
-            { id: 4, username: "manager_babalooq", password: "123456", role: "manager", name: "مدير فرع باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
-            { id: 5, username: "sales_babalooq1", password: "123456", role: "sales", name: "محمود سيلز باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
-            { id: 6, username: "manager_tanta", password: "123456", role: "manager", name: "مدير فرع طنطا", branch: "فرع طنطا", mustChangePassword: true },
-            { id: 7, username: "manager_assiut", password: "123456", role: "manager", name: "مدير فرع أسيوط", branch: "فرع أسيوط", mustChangePassword: true }
+            { id: 1, username: "admin", passwordHash: "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9", role: "master", name: "المدير العام (Master)", branch: "جميع الفروع", mustChangePassword: false },
+            { id: 2, username: "manager_zag", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
+            { id: 3, username: "sales_zag1", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "sales", name: "أحمد سيلز الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
+            { id: 4, username: "manager_babalooq", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
+            { id: 5, username: "sales_babalooq1", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "sales", name: "محمود سيلز باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
+            { id: 6, username: "manager_tanta", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع طنطا", branch: "فرع طنطا", mustChangePassword: true },
+            { id: 7, username: "manager_assiut", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع أسيوط", branch: "فرع أسيوط", mustChangePassword: true }
         ];
 
         // Global State
@@ -732,31 +758,40 @@
             initUsersDatabase();
             setupDropZones();
             checkSession();
+            updateNetBanner();
+            renderOutboxBanner();
+            // Anything left from a previous session goes out as soon as we are online.
+            setTimeout(() => flushOutbox(true), 1500);
 
-            // Keep the approval queue and the rep's request state fresh
+            window.addEventListener('online', () => { updateNetBanner(); flushOutbox(); });
+            window.addEventListener('offline', updateNetBanner);
+
+            // Keep the approval queue, the rep's request state and the outbox fresh
             setInterval(() => {
-                if (!currentUser || document.hidden) return;
+                if (document.hidden) return;
+                if (getOutbox().length) flushOutbox(true);
+                if (!currentUser) return;
                 if (currentUser.role === 'master' || getActiveRequest()) refreshLiveFeed();
             }, 60000);
         });
 
         function initSystemSettings() {
-            // Upgrade key if null or holding the old revoked token
-            const storedKey = localStorage.getItem('gemini_api_key');
-            if (!storedKey || storedKey !== WORKING_API_KEY) {
-                localStorage.setItem('gemini_api_key', WORKING_API_KEY);
-            }
-            const currentWh = localStorage.getItem('google_webhook_url');
-            if (!currentWh || currentWh !== DEFAULT_WEBHOOK_URL) {
+            // Seed a value only when nothing is stored yet. Anything the master saves in
+            // Settings stays exactly as saved across reloads.
+            if (!localStorage.getItem('google_webhook_url')) {
                 localStorage.setItem('google_webhook_url', DEFAULT_WEBHOOK_URL);
-                localStorage.removeItem('local_cached_records'); // Purge stale cache
             }
             if (!localStorage.getItem('branches_list')) {
                 localStorage.setItem('branches_list', DEFAULT_BRANCHES);
             }
             const currentWa = localStorage.getItem('admin_whatsapp_phone');
-            if (!currentWa || currentWa.includes('201000000000') || !currentWa.includes('1080131115')) {
+            if (!currentWa || currentWa.trim() === '' || currentWa === '201000000000') {
                 localStorage.setItem('admin_whatsapp_phone', DEFAULT_WHATSAPP_PHONE);
+            }
+            // One-time cleanup of the old public demo key that used to be baked into the page.
+            const legacyKey = localStorage.getItem('gemini_api_key');
+            if (legacyKey && legacyKey.indexOf('AQ.Ab8RN6') === 0) {
+                localStorage.removeItem('gemini_api_key');
             }
             loadBranchesIntoSelector();
         }
@@ -777,6 +812,152 @@
 
         function saveUsers(users) {
             localStorage.setItem('system_users', JSON.stringify(users));
+        }
+
+        // ==========================================
+        // BACKEND ACCESS (Google Apps Script webhook)
+        // One place for the URL, the optional access token, JSON parsing and errors.
+        // ==========================================
+        function webhookUrl() {
+            return (localStorage.getItem('google_webhook_url') || DEFAULT_WEBHOOK_URL || '').trim();
+        }
+
+        function accessToken() {
+            return (localStorage.getItem('sheet_access_token') || '').trim();
+        }
+
+        function backendUrl(extra) {
+            const base = webhookUrl();
+            const parts = [];
+            const t = accessToken();
+            if (t) parts.push('token=' + encodeURIComponent(t));
+            Object.keys(extra || {}).forEach(k => parts.push(k + '=' + encodeURIComponent(extra[k])));
+            if (!parts.length) return base;
+            return base + (base.includes('?') ? '&' : '?') + parts.join('&');
+        }
+
+        async function sheetPost(payload) {
+            if (!webhookUrl()) throw new Error('no_webhook');
+            const body = Object.assign({}, payload);
+            const t = accessToken();
+            if (t) body.token = t;
+            const res = await fetch(webhookUrl(), {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(body)
+            });
+            const text = await res.text();
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                const err = new Error('bad_response');
+                err.code = 'bad_response';
+                throw err;
+            }
+        }
+
+        async function sheetRead() {
+            if (!webhookUrl()) throw new Error('no_webhook');
+            const res = await fetch(backendUrl({ t: Date.now() }));
+            const text = await res.text();
+            try {
+                return JSON.parse(text);
+            } catch (e) {
+                const err = new Error('bad_response');
+                err.code = 'bad_response';
+                throw err;
+            }
+        }
+
+        // ==========================================
+        // OUTBOX: sheet saves that did not land are kept and retried
+        // ==========================================
+        const OUTBOX_KEY = 'pending_outbox';
+
+        function getOutbox() {
+            try { return JSON.parse(localStorage.getItem(OUTBOX_KEY)) || []; } catch (e) { return []; }
+        }
+
+        function saveOutbox(list) {
+            localStorage.setItem(OUTBOX_KEY, JSON.stringify(list));
+        }
+
+        function newClientRef() {
+            return 'CR' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+        }
+
+        function enqueueOutbox(payload) {
+            const list = getOutbox();
+            const item = { ref: payload.client_ref || newClientRef(), at: Date.now(), tries: 0, payload: Object.assign({}, payload) };
+            item.payload.client_ref = item.ref;
+            list.push(item);
+            saveOutbox(list);
+            renderOutboxBanner();
+        }
+
+        async function sendRecord(payload) {
+            const body = Object.assign({}, payload);
+            if (!body.client_ref) body.client_ref = newClientRef();
+            try {
+                const data = await sheetPost(body);
+                if (data && data.status === 'success') return true;
+                if (data && data.error === 'unauthorized') {
+                    Swal.fire({ icon: 'error', title: 'مفتاح الوصول مرفوض', text: 'مفتاح الوصول للسجل غير صحيح. اطلب من المدير العام تحديثه من الإعدادات.' });
+                    return false;
+                }
+                enqueueOutbox(body);
+                return false;
+            } catch (e) {
+                console.warn('Save to Google Sheets failed:', e);
+                enqueueOutbox(body);
+                return false;
+            }
+        }
+
+        async function flushOutbox(silent) {
+            const list = getOutbox();
+            if (!list.length) { renderOutboxBanner(); return 0; }
+            if (!navigator.onLine) { renderOutboxBanner(); return list.length; }
+            const remaining = [];
+            let sent = 0;
+            for (const item of list) {
+                try {
+                    const data = await sheetPost(item.payload);
+                    if (data && data.status === 'success') { sent++; continue; }
+                    if (data && data.error === 'unauthorized') { remaining.push(item); continue; }
+                    item.tries = (item.tries || 0) + 1;
+                    remaining.push(item);
+                } catch (e) {
+                    item.tries = (item.tries || 0) + 1;
+                    remaining.push(item);
+                }
+            }
+            saveOutbox(remaining);
+            renderOutboxBanner();
+            if (sent) {
+                if (!silent) {
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `تم إرسال ${sent} معاملة كانت معلّقة`, showConfirmButton: false, timer: 2600 });
+                }
+                refreshLiveFeed();
+            }
+            return remaining.length;
+        }
+
+        function renderOutboxBanner() {
+            const el = document.getElementById('outboxBanner');
+            const txt = document.getElementById('outboxText');
+            if (!el || !txt) return;
+            const n = getOutbox().length;
+            if (!n) { el.classList.add('hidden'); return; }
+            txt.textContent = `⏳ ${n} معاملة محفوظة على هذا الجهاز ولم تُرسل إلى Google Sheets بعد — ستُرسل تلقائياً عند عودة الاتصال.`;
+            el.classList.remove('hidden');
+        }
+
+        function updateNetBanner() {
+            const el = document.getElementById('netBanner');
+            if (!el) return;
+            if (navigator.onLine) el.classList.add('hidden');
+            else el.classList.remove('hidden');
         }
 
         // ==========================================
@@ -802,13 +983,32 @@
             document.getElementById('loginScreen').classList.remove('hidden');
         }
 
-        function handleLogin(e) {
+        // Passwords are stored as SHA-256 hashes only, so the page source never carries one.
+        async function sha256Hex(text) {
+            if (window.crypto && window.crypto.subtle) {
+                const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+                return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+            }
+            return 'plain:' + text; // insecure-context fallback (http on a LAN address)
+        }
+
+        async function passwordMatches(user, pass) {
+            if (user && user.passwordHash) return (await sha256Hex(pass)) === user.passwordHash;
+            if (user && typeof user.password === 'string') return user.password === pass; // device upgraded from an older build
+            return false;
+        }
+
+        async function handleLogin(e) {
             e.preventDefault();
             const username = document.getElementById('loginUsername').value.trim();
             const pass = document.getElementById('loginPassword').value.trim();
 
             const users = getUsers();
-            const user = users.find(u => u.username.toLowerCase() === username.toLowerCase() && u.password === pass);
+            let user = null;
+            for (const u of users) {
+                if (u.username.toLowerCase() !== username.toLowerCase()) continue;
+                if (await passwordMatches(u, pass)) { user = u; break; }
+            }
 
             if (!user) {
                 Swal.fire({
@@ -818,6 +1018,12 @@
                     confirmButtonText: 'حسناً'
                 });
                 return;
+            }
+
+            if (typeof user.password === 'string' && !user.passwordHash) {
+                user.passwordHash = await sha256Hex(pass);
+                delete user.password;
+                saveUsers(users);
             }
 
             currentUser = user;
@@ -840,7 +1046,7 @@
             restoreActiveDraft();
         }
 
-        function handleForceChangePassword(e) {
+        async function handleForceChangePassword(e) {
             e.preventDefault();
             const newP = document.getElementById('newPasswordInput').value.trim();
             const confP = document.getElementById('confirmPasswordInput').value.trim();
@@ -849,7 +1055,7 @@
                 Swal.fire({ icon: 'warning', title: 'كلمتا المرور غير متطابقتين', confirmButtonText: 'حسناً' });
                 return;
             }
-            if (newP === '123456') {
+            if ((await sha256Hex(newP)) === '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92') {
                 Swal.fire({ icon: 'warning', title: 'يرجى اختيار كلمة مرور جديدة غير الافتراضية', confirmButtonText: 'حسناً' });
                 return;
             }
@@ -858,7 +1064,8 @@
             const users = getUsers();
             const idx = users.findIndex(u => u.username === currentUser.username);
             if (idx !== -1) {
-                users[idx].password = newP;
+                users[idx].passwordHash = await sha256Hex(newP);
+                delete users[idx].password;
                 users[idx].mustChangePassword = false;
                 saveUsers(users);
                 currentUser = users[idx];
@@ -1064,7 +1271,7 @@
                         </span>
                     </td>
                     <td class="p-2.5 text-center flex items-center justify-center gap-2">
-                        <button onclick="resetSalesPassword(${s.id})" title="إعادة تعيين الباسورد إلى 123456" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 text-[11px] font-semibold transition">
+                        <button onclick="resetSalesPassword(${s.id})" title="إعادة تعيين كلمة المرور" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 text-[11px] font-semibold transition">
                             🔑 تصفير الباسورد
                         </button>
                         <button onclick="deleteSalesUser(${s.id})" title="حذف حساب السيلز" class="px-2 py-1 rounded bg-red-500/20 hover:bg-red-500/40 text-red-300 text-[11px] font-semibold transition">
@@ -1075,7 +1282,7 @@
             `).join('');
         }
 
-        function handleAddNewSales(e) {
+        async function handleAddNewSales(e) {
             e.preventDefault();
             const name = document.getElementById('newSalesName').value.trim();
             const username = document.getElementById('newSalesUsername').value.trim().toLowerCase();
@@ -1100,7 +1307,7 @@
             const newUser = {
                 id: Date.now(),
                 username: username,
-                password: pass,
+                passwordHash: await sha256Hex(pass),
                 role: role,
                 name: name,
                 branch: branch,
@@ -1121,7 +1328,7 @@
         function resetSalesPassword(id) {
             Swal.fire({
                 title: 'تصفير كلمة المرور',
-                text: 'هل تريد إعادة تعيين كلمة مرور هذا السيلز إلى (123456) وإلزامه بتغييرها عند الدخول؟',
+                text: 'هل تريد إعادة تعيين كلمة مرور هذا السيلز إلى كلمة المرور الافتراضية وإلزامه بتغييرها عند الدخول؟',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'نعم، تصفير',
@@ -1131,10 +1338,11 @@
                     const users = getUsers();
                     const idx = users.findIndex(u => u.id === id);
                     if (idx !== -1) {
-                        users[idx].password = '123456';
+                        users[idx].passwordHash = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
+                        delete users[idx].password;
                         users[idx].mustChangePassword = true;
                         saveUsers(users);
-                        Swal.fire({ icon: 'success', title: 'تم تصفير كلمة المرور إلى 123456 بنجاح', timer: 1500, showConfirmButton: false });
+                        Swal.fire({ icon: 'success', title: 'تم تصفير كلمة المرور إلى الافتراضية بنجاح', timer: 1500, showConfirmButton: false });
                         renderSalesTable();
                     }
                 }
@@ -1179,6 +1387,7 @@
         }
 
         function openSettingsModal() {
+            document.getElementById('settingAccessToken').value = localStorage.getItem('sheet_access_token') || '';
             document.getElementById('settingApiKey').value = localStorage.getItem('gemini_api_key') || '';
             document.getElementById('settingWebhookUrl').value = localStorage.getItem('google_webhook_url') || '';
             document.getElementById('settingWhatsappPhone').value = localStorage.getItem('admin_whatsapp_phone') || DEFAULT_WHATSAPP_PHONE;
@@ -1191,11 +1400,13 @@
         }
 
         function saveSettings() {
+            const accessTok = document.getElementById('settingAccessToken').value.trim();
             const key = document.getElementById('settingApiKey').value.trim();
             const webhook = document.getElementById('settingWebhookUrl').value.trim();
             const whatsapp = document.getElementById('settingWhatsappPhone').value.trim();
             const branches = document.getElementById('settingBranches').value.trim();
 
+            localStorage.setItem('sheet_access_token', accessTok);
             localStorage.setItem('gemini_api_key', key);
             localStorage.setItem('google_webhook_url', webhook);
             localStorage.setItem('admin_whatsapp_phone', whatsapp);
@@ -1389,9 +1600,43 @@
 
         // ==========================================
         // GEMINI VISION AI EXTRACTION
+        // No API key ships in this page. Calls go through the Apps Script backend
+        // (action: 'gemini'), which keeps the key in Script Properties. A key typed in
+        // Settings stays on that device and is used only as a direct fallback.
         // ==========================================
-        async function callGeminiVision(base64Image, promptText) {
-            const apiKey = localStorage.getItem('gemini_api_key') || WORKING_API_KEY;
+        function parseModelJson(text) {
+            const clean = String(text || '').trim().replace(/^```json\s*/, '').replace(/```\s*$/, '');
+            return JSON.parse(clean);
+        }
+
+        async function callGeminiProxy(base64Image, promptText) {
+            let lastErr = null;
+            for (let attempt = 1; attempt <= 2; attempt++) {
+                try {
+                    const data = await sheetPost({
+                        action: 'gemini',
+                        prompt: promptText,
+                        image: base64Image,
+                        mime_type: 'image/jpeg'
+                    });
+                    if (data && data.status === 'success' && data.text) return parseModelJson(data.text);
+                    const err = new Error(
+                        (data && data.error === 'gemini_not_configured')
+                            ? 'خدمة القراءة بالذكاء الاصطناعي غير مهيأة على الخادم بعد (GEMINI_API_KEY).'
+                            : ((data && data.message) || 'تعذر استدعاء الذكاء الاصطناعي من الخادم.')
+                    );
+                    err.code = data && data.error;
+                    throw err;
+                } catch (e) {
+                    lastErr = e;
+                    if (e.code === 'gemini_not_configured' || e.code === 'unsupported_action') break;
+                    await new Promise(r => setTimeout(r, 1200));
+                }
+            }
+            throw lastErr;
+        }
+
+        async function callGeminiDirect(apiKey, base64Image, promptText) {
             const modelsToTry = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite"];
             let lastError = null;
 
@@ -1403,18 +1648,10 @@
                             contents: [{
                                 parts: [
                                     { text: promptText },
-                                    {
-                                        inline_data: {
-                                            mime_type: "image/jpeg",
-                                            data: base64Image
-                                        }
-                                    }
+                                    { inline_data: { mime_type: "image/jpeg", data: base64Image } }
                                 ]
                             }],
-                            generationConfig: {
-                                temperature: 0.0,
-                                response_mime_type: "application/json"
-                            }
+                            generationConfig: { temperature: 0.0, response_mime_type: "application/json" }
                         };
 
                         const response = await fetch(url, {
@@ -1424,30 +1661,35 @@
                         });
 
                         if (response.status === 503 || response.status === 429) {
-                            console.warn(`Gemini model ${model} attempt ${attempt} returned ${response.status}. Retrying after delay...`);
                             await new Promise(r => setTimeout(r, 1200));
-                            continue; // Try next attempt or next model
+                            continue;
                         }
-
                         if (!response.ok) {
                             const err = await response.text();
                             throw new Error(`Gemini Error (${response.status}): ${err}`);
                         }
-
                         const result = await response.json();
-                        const text = result.candidates[0].content.parts[0].text.trim();
-                        const cleanJson = text.replace(/^```json\s*/, '').replace(/```\s*$/, '');
-                        return JSON.parse(cleanJson);
-
+                        return parseModelJson(result.candidates[0].content.parts[0].text);
                     } catch (e) {
                         lastError = e;
-                        console.warn(`Attempt ${attempt} on ${model} failed:`, e.message);
                         await new Promise(r => setTimeout(r, 1000));
                     }
                 }
             }
-
             throw new Error(lastError ? lastError.message : "تعذر استدعاء الذكاء الاصطناعي، يرجى المحاولة مرة أخرى.");
+        }
+
+        async function callGeminiVision(base64Image, promptText) {
+            let proxyError = null;
+            try {
+                return await callGeminiProxy(base64Image, promptText);
+            } catch (e) {
+                proxyError = e;
+                console.warn('Gemini proxy unavailable:', e.message);
+            }
+            const localKey = (localStorage.getItem('gemini_api_key') || '').trim();
+            if (localKey) return callGeminiDirect(localKey, base64Image, promptText);
+            throw proxyError || new Error('تعذر استدعاء الذكاء الاصطناعي، يرجى المحاولة مرة أخرى.');
         }
 
         async function processDualImages() {
@@ -1558,21 +1800,17 @@
                 return;
             }
 
-            const webhookUrl = localStorage.getItem('google_webhook_url');
-            if (!webhookUrl) {
+            if (!webhookUrl()) {
                 checkLocalMemory(nationalId, mac);
                 return;
             }
 
             try {
-                const res = await fetch(webhookUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'check', national_id: nationalId, mac_address: mac })
-                });
-                const data = await res.json();
-                if (data.status === 'success' && data.check) {
+                const data = await sheetPost({ action: 'check', national_id: nationalId, mac_address: mac });
+                if (data && data.status === 'success' && data.check) {
                     renderBanner(data.check);
+                } else {
+                    checkLocalMemory(nationalId, mac);
                 }
             } catch (e) {
                 checkLocalMemory(nationalId, mac);
@@ -1707,7 +1945,6 @@
                 didOpen: () => Swal.showLoading()
             });
 
-            const webhookUrl = localStorage.getItem('google_webhook_url') || DEFAULT_WEBHOOK_URL;
             const finalNote = note + (approvalToken ? (note ? ' | ' : '') + 'موافقة ماستر ' + approvalToken : '');
             const recordPayload = {
                 action: 'save',
@@ -1720,36 +1957,31 @@
                 device_model: deviceModel,
                 device_time: deviceTime,
                 duplicate_confirm_note: finalNote,
-                security_status: currentSecurityStatus ? currentSecurityStatus.badge : 'معاملة جديدة'
+                security_status: currentSecurityStatus ? currentSecurityStatus.badge : 'معاملة جديدة',
+                client_ref: newClientRef()
             };
 
-            if (webhookUrl) {
-                try {
-                    const res = await fetch(webhookUrl, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify(recordPayload)
-                    });
-                    const data = await res.json();
-                    if (data.status === 'success') {
-                        const activeBefore = getActiveRequest();
-                        setActiveRequest(null);
-                        renderRepRequestPanel();
-                        closeActiveRequest(activeBefore);
-                        promptWhatsAppNotification(recordPayload);
-                        return;
-                    }
-                } catch (e) {
-                    console.error("Save to Google Sheets failed:", e);
-                }
-            }
+            const saved = await sendRecord(recordPayload);
 
-            saveToLocalMemory(recordPayload);
             const activeBefore = getActiveRequest();
             setActiveRequest(null);
             renderRepRequestPanel();
             closeActiveRequest(activeBefore);
-            promptWhatsAppNotification(recordPayload);
+
+            if (!saved) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'تم الحفظ على هذا الجهاز فقط',
+                    html: `<p class="text-xs text-slate-300 mb-2">لم نصل إلى Google Sheets الآن، لذلك لم تُسجَّل المعاملة في الشيت بعد.</p>
+                           <p class="text-[11px] text-amber-300">المعاملة محفوظة في قائمة الإرسال وستُرسل تلقائياً عند عودة الاتصال، أو اضغط «إعادة المحاولة الآن».</p>`,
+                    confirmButtonText: 'حسناً'
+                }).then(() => promptWhatsAppNotification(recordPayload));
+            } else {
+                promptWhatsAppNotification(recordPayload);
+            }
+
+            renderOutboxBanner();
+            renderFilteredTable(globalRecords);
         }
 
         function saveToLocalMemory(row) {
@@ -1828,19 +2060,16 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         // LIVE FEED & PERMISSION FILTERING
         // ==========================================
         async function refreshLiveFeed(isManual = false) {
-            const webhookUrl = localStorage.getItem('google_webhook_url') || DEFAULT_WEBHOOK_URL;
-            if (!webhookUrl) {
+            if (!webhookUrl()) {
                 const cached = localStorage.getItem('local_cached_records');
                 if (cached) renderFilteredTable(JSON.parse(cached));
+                renderOutboxBanner();
                 return;
             }
 
             try {
-                // Append timestamp to prevent caching without triggering CORS preflight
-                const sep = webhookUrl.includes('?') ? '&' : '?';
-                const res = await fetch(webhookUrl + sep + 't=' + Date.now());
-                const data = await res.json();
-                if (data.status === 'success' && Array.isArray(data.records)) {
+                const data = await sheetRead();
+                if (data && data.status === 'success' && Array.isArray(data.records)) {
                     globalRecords = data.records;
                     localStorage.setItem('local_cached_records', JSON.stringify(globalRecords));
                     renderFilteredTable(globalRecords);
@@ -1855,6 +2084,17 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                             timer: 2500
                         });
                     }
+                } else if (data && data.error === 'unauthorized') {
+                    if (isManual) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'مفتاح الوصول للسجل مرفوض',
+                            html: '<p class="text-xs text-slate-300">الخادم يرفض قراءة السجل بدون مفتاح صحيح. اطلب من المدير العام ضبط «مفتاح الوصول للسجل» من الإعدادات (نفس القيمة الموجودة في ACCESS_TOKEN داخل Apps Script).</p>',
+                            confirmButtonText: 'حسناً'
+                        });
+                    }
+                    const cached = localStorage.getItem('local_cached_records');
+                    if (cached) { globalRecords = JSON.parse(cached); renderFilteredTable(globalRecords); onRecordsUpdated(); }
                 }
             } catch (e) {
                 console.warn('Live feed warning:', e);
@@ -1865,21 +2105,30 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                     onRecordsUpdated();
                 }
             }
+            renderOutboxBanner();
         }
 
         function renderFilteredTable(records) {
             // Approval-flow rows are shown in the approval queue / rep status panel, not in the transactions table
             records = (records || []).filter(r => !isApprovalRow(r));
 
-            // Apply Role Filter: Sales sees his branch, Manager sees his branch, Master sees all
-            let filtered = records;
-            if (currentUser && currentUser.role === 'sales') {
-                filtered = records.filter(r => r.branch_name === currentUser.branch);
-            } else if (currentUser && currentUser.role === 'manager') {
-                filtered = records.filter(r => r.branch_name === currentUser.branch);
-            }
+            const branchMatch = r => {
+                if (!currentUser) return true;
+                if (currentUser.role === 'sales' || currentUser.role === 'manager') return r.branch_name === currentUser.branch;
+                return true;
+            };
 
-            renderTable(filtered);
+            // Records still waiting in the outbox are shown first, marked as not sent yet.
+            const pending = getOutbox()
+                .map(it => Object.assign({}, it.payload, {
+                    _pending: true,
+                    _tries: it.tries || 0,
+                    id: '⏳',
+                    created_at: new Date(it.at).toLocaleString('ar-EG')
+                }))
+                .filter(branchMatch);
+
+            renderTable(pending.concat(records.filter(branchMatch)));
         }
 
         function renderTable(records) {
@@ -1917,10 +2166,10 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                         <td class="p-3.5 font-mono text-emerald-400 font-bold">${r.serial_number || '-'}</td>
                         <td class="p-3.5 text-slate-300 font-semibold">${r.device_model || '-'}</td>
                         <td class="p-3.5 font-mono text-xs text-slate-400">${r.device_time || '-'}</td>
-                        <td class="p-3.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${badgeClass}">${r.security_status || 'سليم'}</span></td>
+                        <td class="p-3.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r._pending ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : badgeClass}">${r._pending ? '⏳ لم تُرسل بعد' : (r.security_status || 'سليم')}</span></td>
                         <td class="p-3.5 font-mono text-[11px] text-slate-500">${r.created_at || '-'}</td>
                         <td class="p-3.5 text-center">
-                            ${currentUser && currentUser.role === 'master' ? `
+                            ${currentUser && currentUser.role === 'master' && !r._pending ? `
                                 <button onclick="confirmDeleteRecord('${r.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white text-xs font-bold transition border border-red-500/30 shadow-sm" title="حذف المعاملة">
                                     <span>🗑️ حذف</span>
                                 </button>
@@ -1968,19 +2217,12 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 didOpen: () => Swal.showLoading()
             });
 
-            const webhookUrl = localStorage.getItem('google_webhook_url');
             let cloudDeleted = false;
 
-            if (webhookUrl) {
+            if (webhookUrl()) {
                 try {
-                    const res = await fetch(webhookUrl, {
-                        method: 'POST',
-                        mode: 'cors',
-                        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                        body: JSON.stringify({ action: 'delete_record', id: recordId, mac_address: rec ? rec.mac_address : '' })
-                    });
-                    const data = await res.json();
-                    if (data.status === 'success') {
+                    const data = await sheetPost({ action: 'delete_record', id: recordId, mac_address: rec ? rec.mac_address : '' });
+                    if (data && data.status === 'success') {
                         cloudDeleted = true;
                     }
                 } catch (e) {
@@ -2193,7 +2435,6 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         }
 
         async function postStatusRow(token, kind, note, base) {
-            const webhookUrl = localStorage.getItem('google_webhook_url') || DEFAULT_WEBHOOK_URL;
             const payload = {
                 action: 'save',
                 branch_name: (base && base.branch_name) || document.getElementById('branchSelector').value,
@@ -2208,12 +2449,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 duplicate_confirm_note: (note || '-') + ' | ZPREQ:' + token + ':' + String(kind).toUpperCase(),
                 security_status: REQ_MARKS[kind] || REQ_MARK_PENDING
             };
-            const res = await fetch(webhookUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify(payload)
-            });
-            const data = await res.json();
+            const data = await sheetPost(payload);
             return !!(data && data.status === 'success');
         }
 
@@ -2561,6 +2797,14 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             }
         }
 
+        // ==========================================
+        // PWA: install + offline start screen
+        // ==========================================
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW registration failed:', e));
+            });
+        }
     </script>
 </body>
 </html>
