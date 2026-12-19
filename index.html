@@ -215,9 +215,9 @@
             <div class="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-800">
                 <div>
                     <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2">
-                        <span>📸 خطوة 1: التقاط / رفع الصور الثلاث</span>
+                        <span>📸 خطوة 1: التقاط / رفع الصور</span>
                     </h2>
-                    <p class="text-xs text-slate-400">التقط صورة البطاقة، شاشة استرداد الباسورد، واستيكر سيريال وموديل الجهاز</p>
+                    <p class="text-xs text-slate-400">صورة شاشة استرداد الباسورد (الماك) وصورة استيكر السيريال <b class="text-white">مطلوبتان</b>، وصورة البطاقة أصبحت <b class="text-white">اختيارية</b></p>
                 </div>
 
                 <!-- Branch & Employee Selector (Controlled by Permissions) -->
@@ -247,7 +247,7 @@
                         <label class="block text-xs font-bold text-indigo-300">
                             🪪 1. بطاقة الرقم القومي
                         </label>
-                        <span class="text-[10px] text-slate-400">14 رقم بوضوح</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-700/70 text-slate-300 font-bold">اختياري</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -287,7 +287,7 @@
                         <label class="block text-xs font-bold text-violet-300">
                             📺 2. شاشة استرداد الباسورد
                         </label>
-                        <span class="text-[10px] text-slate-400">الماك وتاريخ الشاشة</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-200 font-bold">مطلوب</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -327,7 +327,7 @@
                         <label class="block text-xs font-bold text-amber-300">
                             🏷️ 3. استيكر السيريال والموديل
                         </label>
-                        <span class="text-[10px] text-slate-400">الباركود والموديل</span>
+                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-bold">مطلوب</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -378,6 +378,9 @@
         <div id="securityBanner" class="hidden p-6 rounded-3xl shadow-2xl transition-all duration-300 border">
             <!-- Rendered by JS -->
         </div>
+
+        <!-- Rep: status of his own pending / approved / rejected request (Dynamic) -->
+        <div id="repRequestPanel" class="hidden rounded-3xl shadow-2xl border p-5 md:p-6"></div>
 
         <!-- Middle Section: Extracted Data Review & Editable Fields -->
         <div id="reviewSection" class="hidden glass-card p-5 md:p-8 rounded-3xl shadow-2xl space-y-6">
@@ -451,6 +454,23 @@
                     <span>💾 حفظ في Google Sheets وإتمام المعاملة</span>
                 </button>
             </div>
+        </div>
+
+        <!-- Master: pending approval requests queue (Dynamic) -->
+        <div id="approvalsCard" class="hidden glass-card p-5 md:p-8 rounded-3xl shadow-2xl border border-amber-500/40 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-800">
+                <div>
+                    <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2">
+                        <span>🔐 طلبات بانتظار موافقة الماستر</span>
+                        <span id="approvalsCount" class="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-bold">0</span>
+                    </h2>
+                    <p class="text-xs text-slate-400">طلبات وصلت من الفروع بصور أو بيانات ناقصة — راجعها ووافق أو ارفض</p>
+                </div>
+                <button onclick="refreshLiveFeed(true)" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition flex items-center gap-1.5">
+                    <span>🔄 تحديث الطلبات</span>
+                </button>
+            </div>
+            <div id="approvalsList" class="space-y-3"></div>
         </div>
 
         <!-- Lower Section: Unified Branch Feed (Live Table) -->
@@ -712,6 +732,12 @@
             initUsersDatabase();
             setupDropZones();
             checkSession();
+
+            // Keep the approval queue and the rep's request state fresh
+            setInterval(() => {
+                if (!currentUser || document.hidden) return;
+                if (currentUser.role === 'master' || getActiveRequest()) refreshLiveFeed();
+            }, 60000);
         });
 
         function initSystemSettings() {
@@ -811,6 +837,7 @@
 
             applyUserPermissions();
             refreshLiveFeed();
+            restoreActiveDraft();
         }
 
         function handleForceChangePassword(e) {
@@ -842,6 +869,7 @@
             Swal.fire({ icon: 'success', title: 'تم تعيين كلمة المرور بنجاح!', timer: 1500, showConfirmButton: false });
             applyUserPermissions();
             refreshLiveFeed();
+            restoreActiveDraft();
         }
 
         function handleLogout() {
@@ -972,6 +1000,8 @@
 
                 subtext.textContent = 'يعرض جميع العمليات لكل فروع الشركة بلا استثناء';
             }
+
+            renderApprovalsQueue();
         }
 
         function openManageSalesModal() {
@@ -1421,11 +1451,11 @@
         }
 
         async function processDualImages() {
-            if (!idBase64 || !devBase64) {
+            if (!idBase64 && !devBase64 && !snBase64) {
                 Swal.fire({
                     icon: 'warning',
-                    title: 'صورة البطاقة وشاشة الجهاز مطلوبتان',
-                    text: 'يرجى اختيار صورة البطاقة الشخصية وصورة شاشة استرداد الباسورد معاً للربط بينهما، وصورة الاستيكر (إن وجدت).',
+                    title: 'لا توجد صور لفحصها',
+                    text: 'أضف صورة واحدة على الأقل: شاشة استرداد الباسورد (الماك)، استيكر السيريال، أو بطاقة الرقم القومي.',
                     confirmButtonText: 'حسناً'
                 });
                 return;
@@ -1433,7 +1463,7 @@
 
             Swal.fire({
                 title: 'جاري فحص الصور بالذكاء الاصطناعي...',
-                html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-slate-400">قراءة البطاقة، ماك الجهاز، استيكر السيريال، وفحص سجلات الفروع في Google Sheets</p></div>',
+                html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-slate-400">قراءة الصور المتاحة وفحص سجلات الفروع في Google Sheets</p></div>',
                 showConfirmButton: false,
                 allowOutsideClick: false
             });
@@ -1444,7 +1474,6 @@
 2. الرقم القومي المكون من 14 رقم باللغة الإنجليزية (national_id)
 3. المحافظة والعنوان (address)
 أرجع النتيجة بصيغة JSON فقط: {"customer_name": "...", "national_id": "...", "address": "..."}`;
-
                 const promptDev = `أنت خبير في قراءة شاشات استرداد كلمة المرور لأجهزة كاميرات المراقبة DVR (ZeroTech / Dahua). استخرج بدقة:
 1. عنوان الماك (mac_address) المكون من 12 خانة هكساديسيمال بدون نقط أو مسافات.
 2. موديل الجهاز (device_model).
@@ -1457,51 +1486,54 @@
 أرجع النتيجة بصيغة JSON فقط: {"serial_number": "...", "device_model": "..."}`;
 
                 // Sequential processing to prevent concurrency rate limits / 503 errors
-                Swal.update({
-                    html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-indigo-300 font-bold">1/3 جاري قراءة بطاقة الرقم القومي المصرية...</p></div>'
-                });
-                const idData = await callGeminiVision(idBase64, promptId);
+                if (idBase64) {
+                    Swal.update({
+                        html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-indigo-300 font-bold">جاري قراءة بطاقة الرقم القومي المصرية...</p></div>'
+                    });
+                    const idData = await callGeminiVision(idBase64, promptId);
+                    document.getElementById('inputCustomerName').value = idData.customer_name || '';
+                    document.getElementById('inputNationalId').value = (idData.national_id || '').replace(/[^0-9]/g, '');
+                    document.getElementById('inputAddress').value = idData.address || '';
+                }
 
-                Swal.update({
-                    html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-violet-300 font-bold">2/3 جاري قراءة ماك وشاشة الجهاز...</p></div>'
-                });
-                const devData = await callGeminiVision(devBase64, promptDev);
+                let devData = null;
+                if (devBase64) {
+                    Swal.update({
+                        html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-violet-300 font-bold">جاري قراءة ماك وشاشة الجهاز...</p></div>'
+                    });
+                    devData = await callGeminiVision(devBase64, promptDev);
+                    document.getElementById('inputMacAddress').value = (devData.mac_address || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+                    document.getElementById('inputDeviceTime').value = devData.device_time || '';
+                }
 
                 let snData = null;
                 if (snBase64) {
                     Swal.update({
-                        html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-amber-300 font-bold">3/3 جاري قراءة استيكر السيريال والموديل...</p></div>'
+                        html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-amber-300 font-bold">جاري قراءة استيكر السيريال والموديل...</p></div>'
                     });
                     snData = await callGeminiVision(snBase64, promptSn);
+                    if (snData.serial_number) {
+                        document.getElementById('inputSerialNumber').value = snData.serial_number;
+                    }
+                }
+
+                // Device model: preference from serial sticker if present, else DVR screen
+                if (snData && snData.device_model) {
+                    document.getElementById('inputDeviceModel').value = snData.device_model;
+                } else if (devData && devData.device_model) {
+                    document.getElementById('inputDeviceModel').value = devData.device_model;
                 }
 
                 Swal.update({
                     html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-emerald-300 font-bold">فحص سجلات الفروع والتحقق الأمني في Google Sheets...</p></div>'
                 });
 
-                document.getElementById('inputCustomerName').value = idData.customer_name || '';
-                document.getElementById('inputNationalId').value = (idData.national_id || '').replace(/[^0-9]/g, '');
-                document.getElementById('inputAddress').value = idData.address || '';
-                document.getElementById('inputMacAddress').value = (devData.mac_address || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-                
-                // Device model: preference from serial sticker if present, else DVR screen
-                if (snData && snData.device_model) {
-                    document.getElementById('inputDeviceModel').value = snData.device_model;
-                } else {
-                    document.getElementById('inputDeviceModel').value = devData.device_model || 'DxC';
-                }
-
-                document.getElementById('inputDeviceTime').value = devData.device_time || '';
-
-                if (snData && snData.serial_number) {
-                    document.getElementById('inputSerialNumber').value = snData.serial_number;
-                }
-
                 await performCrossCheck(document.getElementById('inputNationalId').value, document.getElementById('inputMacAddress').value);
 
                 document.getElementById('reviewSection').classList.remove('hidden');
                 Swal.close();
                 document.getElementById('reviewSection').scrollIntoView({ behavior: 'smooth' });
+                renderRepRequestPanel();
 
             } catch (err) {
                 console.error(err);
@@ -1515,6 +1547,17 @@
         }
 
         async function performCrossCheck(nationalId, mac) {
+            if (!nationalId || !mac) {
+                renderBanner({
+                    status: 'incomplete',
+                    alert_type: 'info',
+                    badge: 'بانتظار استكمال البيانات',
+                    title: 'الرقم القومي وعنوان الماك مطلوبان للتحقق الأمني',
+                    message: 'أكمل البيانات الناقصة يدوياً، أو أرسل الطلب لموافقة الماستر إذا كان لديك عذر لعدم استكمالها.'
+                });
+                return;
+            }
+
             const webhookUrl = localStorage.getItem('google_webhook_url');
             if (!webhookUrl) {
                 checkLocalMemory(nationalId, mac);
@@ -1605,19 +1648,51 @@
         // SAVE TRANSACTION & WHATSAPP DISPATCH
         // ==========================================
         async function saveRecordToSheets() {
-            const customerName = document.getElementById('inputCustomerName').value.trim();
-            const nationalId = document.getElementById('inputNationalId').value.trim();
-            const macAddress = document.getElementById('inputMacAddress').value.trim();
-            const serialNumber = (document.getElementById('inputSerialNumber')?.value || '').trim();
-            const deviceModel = document.getElementById('inputDeviceModel').value.trim();
-            const deviceTime = document.getElementById('inputDeviceTime').value.trim();
+            const form = readFormValues();
+            const customerName = form.customer_name;
+            const nationalId = form.national_id;
+            const macAddress = form.mac_address;
+            const serialNumber = form.serial_number;
+            const deviceModel = form.device_model;
+            const deviceTime = form.device_time;
             const branchName = document.getElementById('branchSelector').value;
             const employeeName = document.getElementById('employeeInput').value.trim() || currentUser.name;
             const note = document.getElementById('inputDuplicateNote').value.trim();
 
-            if (!customerName || !nationalId || !macAddress) {
-                Swal.fire({ icon: 'warning', title: 'بيانات ناقصة', text: 'يجب التأكد من وجود اسم العميل والرقم القومي والماك.' });
-                return;
+            // --- Completeness gate: required photos + required data ---
+            const missing = collectMissingItems();
+            let approvalToken = null;
+
+            if (missing.length) {
+                const active = getActiveRequest();
+                const entry = active ? buildRequestIndex(globalRecords).get(active.token) : null;
+                const kind = entry ? (entry.decisionKind || 'pending') : null;
+
+                if (entry && kind === 'approved') {
+                    approvalToken = active.token;
+                } else if (entry && kind === 'rejected') {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'الطلب مرفوض من الماستر',
+                        html: `<p class="text-xs text-slate-300 mb-2">${esc(parseRejectReason(entry.decision) || 'لم يُذكر سبب الرفض.')}</p>
+                               <p class="text-[11px] text-slate-400">عدّل البيانات الناقصة أو أضف الصور المطلوبة ثم أعد الإرسال.</p>`,
+                        confirmButtonText: 'حسناً'
+                    });
+                    return;
+                } else if (active) {
+                    Swal.fire({
+                        icon: 'info',
+                        title: 'طلبك في انتظار موافقة الماستر',
+                        html: `<p class="text-xs text-slate-300 mb-2">لا يمكن إتمام المعاملة قبل موافقة الماستر.</p>
+                               <p class="text-[11px] text-amber-300">النواقص: ${esc(missing.join('، '))}</p>`,
+                        confirmButtonText: 'حسناً'
+                    });
+                    renderRepRequestPanel();
+                    return;
+                } else {
+                    await submitPendingRequest(missing);
+                    return;
+                }
             }
 
             if (currentSecurityStatus && currentSecurityStatus.alert_type === 'danger' && !note) {
@@ -1633,6 +1708,7 @@
             });
 
             const webhookUrl = localStorage.getItem('google_webhook_url') || DEFAULT_WEBHOOK_URL;
+            const finalNote = note + (approvalToken ? (note ? ' | ' : '') + 'موافقة ماستر ' + approvalToken : '');
             const recordPayload = {
                 action: 'save',
                 branch_name: branchName,
@@ -1643,7 +1719,7 @@
                 serial_number: serialNumber,
                 device_model: deviceModel,
                 device_time: deviceTime,
-                duplicate_confirm_note: note,
+                duplicate_confirm_note: finalNote,
                 security_status: currentSecurityStatus ? currentSecurityStatus.badge : 'معاملة جديدة'
             };
 
@@ -1656,6 +1732,10 @@
                     });
                     const data = await res.json();
                     if (data.status === 'success') {
+                        const activeBefore = getActiveRequest();
+                        setActiveRequest(null);
+                        renderRepRequestPanel();
+                        closeActiveRequest(activeBefore);
                         promptWhatsAppNotification(recordPayload);
                         return;
                     }
@@ -1665,6 +1745,10 @@
             }
 
             saveToLocalMemory(recordPayload);
+            const activeBefore = getActiveRequest();
+            setActiveRequest(null);
+            renderRepRequestPanel();
+            closeActiveRequest(activeBefore);
             promptWhatsAppNotification(recordPayload);
         }
 
@@ -1760,6 +1844,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                     globalRecords = data.records;
                     localStorage.setItem('local_cached_records', JSON.stringify(globalRecords));
                     renderFilteredTable(globalRecords);
+                    onRecordsUpdated();
                     if (isManual) {
                         Swal.fire({
                             toast: true,
@@ -1774,11 +1859,18 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             } catch (e) {
                 console.warn('Live feed warning:', e);
                 const cached = localStorage.getItem('local_cached_records');
-                if (cached) renderFilteredTable(JSON.parse(cached));
+                if (cached) {
+                    globalRecords = JSON.parse(cached);
+                    renderFilteredTable(globalRecords);
+                    onRecordsUpdated();
+                }
             }
         }
 
         function renderFilteredTable(records) {
+            // Approval-flow rows are shown in the approval queue / rep status panel, not in the transactions table
+            records = (records || []).filter(r => !isApprovalRow(r));
+
             // Apply Role Filter: Sales sees his branch, Manager sees his branch, Master sees all
             let filtered = records;
             if (currentUser && currentUser.role === 'sales') {
@@ -1941,6 +2033,534 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             a.download = `سجلات_${currentUser.branch.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}.csv`;
             a.click();
         }
+
+        // ==========================================
+        // APPROVAL WORKFLOW FOR INCOMPLETE SUBMISSIONS
+        // Pending requests live in the same Google Sheet as normal rows, so the existing
+        // Apps Script webhook is reused unchanged. The state is carried inside the one
+        // free-text column the sheet stores verbatim:
+        //   duplicate_confirm_note -> "<human text> | ZPREQ:<token>:<PENDING|APPROVED|REJECTED|CANCELLED>"
+        // The newest row for a token decides its state.
+        // ==========================================
+        const REQ_MARK_PENDING = '🔐 طلب موافقة';
+        const REQ_MARK_APPROVED = '✅ موافقة الماستر';
+        const REQ_MARK_REJECTED = '⛔ مرفوض';
+        const REQ_MARK_CANCELLED = '↩️ ملغي';
+
+        function esc(v) {
+            return String(v === null || v === undefined ? '' : v)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+        }
+
+        function newRequestToken() {
+            return 'RQ' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase();
+        }
+
+        // The sheet's Apps Script recomputes security_status itself, so the request state is carried
+        // inside duplicate_confirm_note, which is stored and returned verbatim.
+        const REQ_TAG_RE = /ZPREQ:([A-Z0-9]+):(PENDING|APPROVED|REJECTED|CANCELLED)/i;
+        const REQ_MARKS = {
+            pending: REQ_MARK_PENDING,
+            approved: REQ_MARK_APPROVED,
+            rejected: REQ_MARK_REJECTED,
+            cancelled: REQ_MARK_CANCELLED
+        };
+
+        function requestMetaOf(rec) {
+            const note = String((rec && rec.duplicate_confirm_note) || '');
+            const m = REQ_TAG_RE.exec(note);
+            if (!m) return null;
+            return { token: m[1].toUpperCase(), kind: m[2].toLowerCase() };
+        }
+
+        function requestTokenOf(rec) {
+            const m = requestMetaOf(rec);
+            return m ? m.token : null;
+        }
+
+        function requestKindOf(rec) {
+            const m = requestMetaOf(rec);
+            return m ? m.kind : null;
+        }
+
+        function isApprovalRow(rec) {
+            return !!requestKindOf(rec);
+        }
+
+        function recordTime(rec) {
+            const t = Date.parse(String((rec && rec.created_at) || ''));
+            return isNaN(t) ? 0 : t;
+        }
+
+        // token -> { token, request, decision, decisionKind }
+        function buildRequestIndex(records) {
+            const rows = (records || [])
+                .filter(isApprovalRow)
+                .map((r, i) => ({ r: r, i: i, t: recordTime(r) }))
+                .sort((a, b) => (b.t - a.t) || (a.i - b.i)); // newest first
+            const map = new Map();
+            rows.forEach(x => {
+                const token = requestTokenOf(x.r);
+                if (!token) return;
+                const kind = requestKindOf(x.r);
+                let e = map.get(token);
+                if (!e) {
+                    e = { token: token, request: null, decision: null, decisionKind: null };
+                    map.set(token, e);
+                }
+                if (kind === 'pending') {
+                    if (!e.request) e.request = x.r;
+                } else if (!e.decision) {
+                    e.decision = x.r;
+                    e.decisionKind = kind;
+                }
+            });
+            return map;
+        }
+
+        function parseRequestNote(note) {
+            const s = String(note || '');
+            const out = { missing: [], serial: '', mac: '', nid: '', extra: '' };
+            const grab = (label) => {
+                const m = new RegExp(label + ':\\s*([^|]+)').exec(s);
+                return m ? m[1].trim() : '';
+            };
+            const mi = s.indexOf('النواقص:');
+            if (mi >= 0) {
+                let rest = s.slice(mi + 'النواقص:'.length);
+                const bar = rest.indexOf('|');
+                if (bar >= 0) rest = rest.slice(0, bar);
+                out.missing = rest.split('،').map(x => x.trim()).filter(Boolean);
+            }
+            out.mac = grab('MAC');
+            out.nid = grab('NID');
+            out.serial = grab('S/N');
+            out.extra = grab('ملاحظة');
+            return out;
+        }
+
+        function parseRejectReason(rec) {
+            const s = String((rec && rec.duplicate_confirm_note) || '');
+            const m = /سبب الرفض:\s*([^|]+)/.exec(s);
+            return m ? m[1].trim() : '';
+        }
+
+        function activeRequestKey() {
+            return 'zp_active_request_' + (currentUser ? currentUser.username : 'anon');
+        }
+
+        function getActiveRequest() {
+            try {
+                return JSON.parse(localStorage.getItem(activeRequestKey())) || null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function setActiveRequest(obj) {
+            if (obj) {
+                localStorage.setItem(activeRequestKey(), JSON.stringify(obj));
+            } else {
+                localStorage.removeItem(activeRequestKey());
+            }
+        }
+
+        function readFormValues() {
+            return {
+                customer_name: (document.getElementById('inputCustomerName').value || '').trim(),
+                national_id: (document.getElementById('inputNationalId').value || '').trim(),
+                mac_address: (document.getElementById('inputMacAddress').value || '').trim(),
+                serial_number: ((document.getElementById('inputSerialNumber') || {}).value || '').trim(),
+                device_model: (document.getElementById('inputDeviceModel').value || '').trim(),
+                device_time: (document.getElementById('inputDeviceTime').value || '').trim()
+            };
+        }
+
+        // Required: the MAC screen photo, the serial sticker photo, and the key data.
+        // The national ID card photo is optional, so its absence is never a blocker.
+        function collectMissingItems() {
+            const v = readFormValues();
+            const missing = [];
+            if (!devBase64) missing.push('صورة شاشة استرداد الباسورد (الماك)');
+            if (!snBase64) missing.push('صورة استيكر السيريال والموديل');
+            if (!v.customer_name) missing.push('اسم العميل');
+            if (!v.national_id) missing.push('الرقم القومي');
+            if (!v.mac_address) missing.push('عنوان الماك');
+            if (!v.serial_number) missing.push('سيريال الجهاز (S/N)');
+            if (!v.device_model) missing.push('موديل الجهاز');
+            return missing;
+        }
+
+        async function postStatusRow(token, kind, note, base) {
+            const webhookUrl = localStorage.getItem('google_webhook_url') || DEFAULT_WEBHOOK_URL;
+            const payload = {
+                action: 'save',
+                branch_name: (base && base.branch_name) || document.getElementById('branchSelector').value,
+                employee_name: (base && base.employee_name) || (currentUser ? currentUser.name : '-'),
+                customer_name: (base && base.customer_name) || '-',
+                // deliberately empty: a pending row must not look like a device registration
+                national_id: '',
+                mac_address: '',
+                serial_number: '',
+                device_model: (base && base.device_model) || '',
+                device_time: (base && base.device_time) || '',
+                duplicate_confirm_note: (note || '-') + ' | ZPREQ:' + token + ':' + String(kind).toUpperCase(),
+                security_status: REQ_MARKS[kind] || REQ_MARK_PENDING
+            };
+            const res = await fetch(webhookUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            return !!(data && data.status === 'success');
+        }
+
+        async function submitPendingRequest(missing) {
+            const form = readFormValues();
+            const branchName = document.getElementById('branchSelector').value;
+            const employeeName = document.getElementById('employeeInput').value.trim() || currentUser.name;
+            const token = newRequestToken();
+            const note = 'النواقص: ' + missing.join('، ') +
+                ' | MAC: ' + (form.mac_address || '-') +
+                ' | NID: ' + (form.national_id || '-') +
+                ' | S/N: ' + (form.serial_number || '-') +
+                ' | ملاحظة: ' + (idBase64 ? 'مع صورة البطاقة' : 'بدون صورة بطاقة');
+            const base = {
+                branch_name: branchName,
+                employee_name: employeeName,
+                customer_name: form.customer_name || '—',
+                national_id: form.national_id,
+                mac_address: form.mac_address,
+                serial_number: form.serial_number,
+                device_model: form.device_model,
+                device_time: form.device_time
+            };
+
+            Swal.fire({
+                title: 'جاري إرسال الطلب لموافقة الماستر...',
+                allowOutsideClick: false,
+                didOpen: () => Swal.showLoading()
+            });
+
+            let ok = false;
+            try {
+                ok = await postStatusRow(token, 'pending', note, base);
+            } catch (e) {
+                console.warn('Pending request post failed:', e);
+            }
+
+            if (!ok) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'تعذر إرسال الطلب',
+                    text: 'لم يتم حفظ الطلب في Google Sheets، لذلك لن يراه الماستر. تحقق من الاتصال وحاول مرة أخرى.',
+                    confirmButtonText: 'حسناً'
+                });
+                return;
+            }
+
+            setActiveRequest({ token: token, missing: missing, at: Date.now(), draft: base });
+            await refreshLiveFeed();
+            renderRepRequestPanel();
+
+            Swal.fire({
+                icon: 'info',
+                title: 'تم إرسال الطلب للماستر',
+                html: `<p class="text-xs text-slate-300 mb-2">طلبك الآن بانتظار موافقة الماستر، ولن تُسجَّل المعاملة قبل الموافقة.</p>
+                       <p class="text-[11px] text-amber-300">النواقص: ${esc(missing.join('، '))}</p>
+                       <p class="text-[11px] text-slate-500 mt-2">رقم الطلب: ${esc(token)}</p>`,
+                confirmButtonText: 'حسناً'
+            });
+
+            const panel = document.getElementById('repRequestPanel');
+            if (panel) panel.scrollIntoView({ behavior: 'smooth' });
+        }
+
+        // A pending request stops being relevant once the rep completes the transaction himself.
+        function closeActiveRequest(active) {
+            if (!active || !active.token) return;
+            const entry = buildRequestIndex(globalRecords).get(active.token);
+            const base = (entry && entry.request) || active.draft || {};
+            postStatusRow(active.token, 'cancelled', 'أُغلق تلقائياً: استكمل السيلز البيانات وحفظ المعاملة', base)
+                .catch(e => console.warn('Closing pending request failed:', e));
+        }
+
+        function onRecordsUpdated() {
+            renderApprovalsQueue();
+            renderRepRequestPanel();
+        }
+
+        // Reflect a decision immediately; the sheet read can lag a few seconds behind the write.
+        function applyLocalStatusRow(token, kind, note, base) {
+            globalRecords.unshift({
+                id: 'local-' + token,
+                branch_name: (base && base.branch_name) || '',
+                employee_name: (base && base.employee_name) || (currentUser ? currentUser.name : '-'),
+                customer_name: (base && base.customer_name) || '-',
+                national_id: '',
+                mac_address: '',
+                serial_number: '',
+                device_model: (base && base.device_model) || '',
+                device_time: (base && base.device_time) || '',
+                security_status: REQ_MARKS[kind] || '',
+                duplicate_confirm_note: (note || '-') + ' | ZPREQ:' + token + ':' + String(kind).toUpperCase(),
+                created_at: new Date().toISOString()
+            });
+            onRecordsUpdated();
+        }
+
+        function renderRepRequestPanel() {
+            const panel = document.getElementById('repRequestPanel');
+            if (!panel) return;
+
+            const active = getActiveRequest();
+            if (!active || !active.token || !currentUser) {
+                panel.className = 'hidden rounded-3xl shadow-2xl border p-5 md:p-6';
+                panel.innerHTML = '';
+                return;
+            }
+
+            const entry = buildRequestIndex(globalRecords).get(active.token);
+            const kind = entry ? (entry.decisionKind || 'pending') : 'pending';
+            const req = entry ? entry.request : null;
+
+            if (kind === 'cancelled') {
+                setActiveRequest(null);
+                panel.className = 'hidden rounded-3xl shadow-2xl border p-5 md:p-6';
+                panel.innerHTML = '';
+                return;
+            }
+
+            const missing = req ? parseRequestNote(req.duplicate_confirm_note).missing : (active.missing || []);
+            const chips = missing.length
+                ? missing.map(m => `<span class="px-2 py-0.5 rounded-full bg-red-500/15 text-red-200 text-[11px] border border-red-500/25">${esc(m)}</span>`).join('')
+                : '<span class="text-[11px] text-slate-400">لا يوجد</span>';
+            const when = req && req.created_at ? new Date(req.created_at).toLocaleString('ar-EG') : '';
+
+            if (kind === 'approved') {
+                panel.className = 'rounded-3xl shadow-2xl border p-5 md:p-6 bg-emerald-500/10 border-emerald-500/40';
+                panel.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <div class="text-3xl">✅</div>
+                        <div class="space-y-2 flex-1">
+                            <h3 class="text-base font-bold text-white">تمت موافقة الماستر على طلبك</h3>
+                            <p class="text-xs text-slate-300">يمكنك الآن إتمام المعاملة والضغط على زر الحفظ بالأسفل. النواقص التي وافق عليها الماستر:</p>
+                            <div class="flex flex-wrap gap-1.5">${chips}</div>
+                            <p class="text-[11px] text-slate-500 font-mono">رقم الطلب: ${esc(active.token)}${when ? ' — ' + esc(when) : ''}</p>
+                            <button onclick="document.getElementById('reviewSection').classList.remove('hidden'); document.getElementById('btnSave').scrollIntoView({behavior:'smooth'});" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">⬇️ متابعة الحفظ</button>
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            if (kind === 'rejected') {
+                const reason = parseRejectReason(entry.decision) || 'لم يُذكر سبب.';
+                panel.className = 'rounded-3xl shadow-2xl border p-5 md:p-6 bg-red-500/10 border-red-500/40';
+                panel.innerHTML = `
+                    <div class="flex items-start gap-3">
+                        <div class="text-3xl">⛔</div>
+                        <div class="space-y-2 flex-1">
+                            <h3 class="text-base font-bold text-white">طلبك مرفوض من الماستر</h3>
+                            <p class="text-xs text-red-200">سبب الرفض: ${esc(reason)}</p>
+                            <div class="flex flex-wrap gap-1.5">${chips}</div>
+                            <button onclick="dismissRejectedRequest()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold transition">✏️ تعديل البيانات وإعادة الإرسال</button>
+                        </div>
+                    </div>`;
+                return;
+            }
+
+            panel.className = 'rounded-3xl shadow-2xl border p-5 md:p-6 bg-amber-500/10 border-amber-500/40';
+            panel.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <div class="text-3xl">⏳</div>
+                    <div class="space-y-2 flex-1">
+                        <h3 class="text-base font-bold text-white">طلبك في انتظار موافقة الماستر</h3>
+                        <p class="text-xs text-slate-300">لا يمكن إتمام المعاملة قبل الموافقة. الماستر يرى من أرسل الطلب والنواقص التالية:</p>
+                        <div class="flex flex-wrap gap-1.5">${chips}</div>
+                        <p class="text-[11px] text-slate-500 font-mono">رقم الطلب: ${esc(active.token)}${when ? ' — ' + esc(when) : ''}</p>
+                        <button onclick="refreshLiveFeed(true)" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition">🔄 تحديث حالة الطلب</button>
+                    </div>
+                </div>`;
+        }
+
+        function dismissRejectedRequest() {
+            setActiveRequest(null);
+            renderRepRequestPanel();
+            document.getElementById('reviewSection').classList.remove('hidden');
+            document.getElementById('reviewSection').scrollIntoView({ behavior: 'smooth' });
+        }
+
+        function renderApprovalsQueue() {
+            const card = document.getElementById('approvalsCard');
+            const list = document.getElementById('approvalsList');
+            const countEl = document.getElementById('approvalsCount');
+            if (!card || !list) return;
+
+            if (!currentUser || currentUser.role !== 'master') {
+                card.classList.add('hidden');
+                return;
+            }
+
+            const index = buildRequestIndex(globalRecords);
+            const pending = [];
+            index.forEach(e => {
+                if (e.request && !e.decision) pending.push(e);
+            });
+            pending.sort((a, b) => recordTime(b.request) - recordTime(a.request));
+
+            if (countEl) countEl.textContent = pending.length;
+
+            if (!pending.length) {
+                card.classList.add('hidden');
+                list.innerHTML = '';
+                return;
+            }
+
+            card.classList.remove('hidden');
+            list.innerHTML = pending.map(e => {
+                const r = e.request;
+                const meta = parseRequestNote(r.duplicate_confirm_note);
+                const chips = meta.missing.length
+                    ? meta.missing.map(m => `<span class="px-2 py-0.5 rounded-full bg-red-500/15 text-red-200 text-[11px] border border-red-500/25">${esc(m)}</span>`).join('')
+                    : '<span class="text-[11px] text-slate-400">لا يوجد</span>';
+                const when = r.created_at ? new Date(r.created_at).toLocaleString('ar-EG') : '-';
+                return `
+                <div class="p-4 rounded-2xl bg-slate-900/60 border border-amber-500/30 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex flex-wrap items-center gap-2 text-xs">
+                            <span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30">بانتظار الموافقة</span>
+                            <span class="text-white font-bold">${esc(r.branch_name || '-')}</span>
+                            <span class="text-slate-600">|</span>
+                            <span class="text-indigo-300 font-semibold">${esc(r.employee_name || '-')}</span>
+                            <span class="text-slate-600">|</span>
+                            <span class="text-slate-400 font-mono text-[11px]">${esc(when)}</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-slate-500">${esc(e.token)}</span>
+                    </div>
+
+                    <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2 text-[11px]">
+                        <div class="p-2 rounded-xl bg-slate-800/50"><span class="block text-slate-500">العميل</span><span class="text-slate-200 font-bold">${esc(r.customer_name || '-')}</span></div>
+                        <div class="p-2 rounded-xl bg-slate-800/50"><span class="block text-slate-500">الرقم القومي</span><span class="text-indigo-300 font-mono">${esc(meta.nid || r.national_id || '-')}</span></div>
+                        <div class="p-2 rounded-xl bg-slate-800/50"><span class="block text-slate-500">الماك</span><span class="text-violet-300 font-mono">${esc(meta.mac || r.mac_address || '-')}</span></div>
+                        <div class="p-2 rounded-xl bg-slate-800/50"><span class="block text-slate-500">السيريال (S/N)</span><span class="text-emerald-400 font-mono">${esc(meta.serial || r.serial_number || '-')}</span></div>
+                        <div class="p-2 rounded-xl bg-slate-800/50"><span class="block text-slate-500">الموديل</span><span class="text-slate-200 font-semibold">${esc(r.device_model || '-')}</span></div>
+                    </div>
+
+                    <div class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/25">
+                        <p class="text-[11px] font-bold text-red-300 mb-1.5">النواقص المطلوبة:</p>
+                        <div class="flex flex-wrap gap-1.5">${chips}</div>
+                        ${meta.extra ? `<p class="text-[10px] text-slate-400 mt-1.5">${esc(meta.extra)}</p>` : ''}
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                        <button onclick="approveRequest('${esc(e.token)}')" class="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow">✅ موافقة</button>
+                        <button onclick="rejectRequest('${esc(e.token)}')" class="px-4 py-1.5 rounded-xl bg-red-600/80 hover:bg-red-500 text-white text-xs font-bold transition shadow">⛔ رفض</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        async function approveRequest(token) {
+            if (!currentUser || currentUser.role !== 'master') {
+                Swal.fire({ icon: 'error', title: 'غير مصرح', text: 'الموافقة على الطلبات مقتصرة على حساب الماستر.' });
+                return;
+            }
+            const entry = buildRequestIndex(globalRecords).get(token);
+            if (!entry || !entry.request) {
+                Swal.fire({ icon: 'error', title: 'الطلب غير موجود', text: 'حدّث القائمة وحاول مرة أخرى.' });
+                return;
+            }
+            const r = entry.request;
+            const meta = parseRequestNote(r.duplicate_confirm_note);
+            const confirm = await Swal.fire({
+                icon: 'question',
+                title: 'تأكيد الموافقة',
+                html: `<p class="text-xs text-slate-300 mb-2">الموافقة تسمح للسيلز بإتمام المعاملة رغم النواقص التالية:</p>
+                       <p class="text-[11px] text-amber-300">${esc(meta.missing.join('، ') || '-')}</p>`,
+                showCancelButton: true,
+                confirmButtonText: '✅ موافقة',
+                cancelButtonText: 'إلغاء',
+                confirmButtonColor: '#059669',
+                cancelButtonColor: '#334155'
+            });
+            if (!confirm.isConfirmed) return;
+
+            Swal.fire({ title: 'جاري إرسال الموافقة...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            let ok = false;
+            try {
+                ok = await postStatusRow(token, 'approved', 'موافقة من ' + currentUser.name, r);
+            } catch (e) {
+                console.warn(e);
+            }
+            if (!ok) {
+                Swal.fire({ icon: 'error', title: 'تعذر إرسال الموافقة', text: 'لم يتم حفظ الموافقة في Google Sheets. حاول مرة أخرى.' });
+                return;
+            }
+            applyLocalStatusRow(token, 'approved', 'موافقة من ' + currentUser.name, r);
+            Swal.fire({ icon: 'success', title: 'تمت الموافقة', text: 'يمكن للسيلز الآن إتمام المعاملة.', timer: 1800, showConfirmButton: false });
+        }
+
+        async function rejectRequest(token) {
+            if (!currentUser || currentUser.role !== 'master') {
+                Swal.fire({ icon: 'error', title: 'غير مصرح', text: 'رفض الطلبات مقتصر على حساب الماستر.' });
+                return;
+            }
+            const entry = buildRequestIndex(globalRecords).get(token);
+            if (!entry || !entry.request) {
+                Swal.fire({ icon: 'error', title: 'الطلب غير موجود', text: 'حدّث القائمة وحاول مرة أخرى.' });
+                return;
+            }
+            const ask = await Swal.fire({
+                icon: 'warning',
+                title: 'سبب الرفض',
+                input: 'text',
+                inputPlaceholder: 'مثال: صورة السيريال غير واضحة، أعد التصوير',
+                showCancelButton: true,
+                confirmButtonText: '⛔ رفض الطلب',
+                cancelButtonText: 'إلغاء',
+                confirmButtonColor: '#dc2626',
+                cancelButtonColor: '#334155',
+                inputValidator: (v) => (!v || !v.trim()) ? 'اكتب سبب الرفض حتى يعرفه السيلز' : undefined
+            });
+            if (!ask.isConfirmed) return;
+            const reason = String(ask.value || '').trim();
+
+            Swal.fire({ title: 'جاري إرسال الرفض...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+            let ok = false;
+            try {
+                ok = await postStatusRow(token, 'rejected', 'سبب الرفض: ' + reason, entry.request);
+            } catch (e) {
+                console.warn(e);
+            }
+            if (!ok) {
+                Swal.fire({ icon: 'error', title: 'تعذر إرسال الرفض', text: 'لم يتم حفظ الرفض في Google Sheets. حاول مرة أخرى.' });
+                return;
+            }
+            applyLocalStatusRow(token, 'rejected', 'سبب الرفض: ' + reason, entry.request);
+            Swal.fire({ icon: 'success', title: 'تم رفض الطلب', text: 'سيظهر السبب للسيلز على شاشته.', timer: 1800, showConfirmButton: false });
+        }
+
+        function restoreActiveDraft() {
+            const active = getActiveRequest();
+            if (!active || !active.draft) return;
+            const d = active.draft;
+            const setIfEmpty = (id, val) => {
+                const el = document.getElementById(id);
+                if (el && !el.value && val) el.value = val;
+            };
+            setIfEmpty('inputCustomerName', d.customer_name && d.customer_name !== '—' ? d.customer_name : '');
+            setIfEmpty('inputNationalId', d.national_id);
+            setIfEmpty('inputMacAddress', d.mac_address);
+            setIfEmpty('inputSerialNumber', d.serial_number);
+            setIfEmpty('inputDeviceModel', d.device_model);
+            setIfEmpty('inputDeviceTime', d.device_time);
+            if (d.customer_name || d.mac_address || d.serial_number) {
+                document.getElementById('reviewSection').classList.remove('hidden');
+            }
+        }
+
     </script>
 </body>
 </html>
