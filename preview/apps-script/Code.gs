@@ -6,39 +6,168 @@
  * Script properties (Project Settings > Script properties > Add script property):
  *   GEMINI_API_KEY = مفتاح Gemini الجديد (تشغيل القراءة بالذكاء الاصطناعي)
  *   ACCESS_TOKEN   = أي كلمة سر طويلة تختارها (إغلاق قراءة السجل على أي شخص)
+ *
+ * v3 — column mapping fix.
+ * The script no longer assumes the sheet's header row matches HEADERS, and it never
+ * rewrites that header row. Every call works out which column holds which field:
+ *   1. by name (Arabic or English), using the alias list below, and
+ *   2. by position (canonical HEADERS order) when the header row carries no usable names.
+ * When two columns could serve one field, the one that actually holds data wins.
+ * The response always uses the canonical field names the app reads
+ * (branch_name, customer_name, mac_address, ...), whatever his header row says.
  */
 var SHEET_TAB = '';   // '' = أول تبويب في الشيت
 var HEADERS = ['id','branch_name','employee_name','customer_name','national_id','mac_address',
                'serial_number','device_model','device_time','security_status','status_note',
                'duplicate_confirm_note','created_at'];
 
+// كل اسم عمود شائع (عربي أو إنجليزي) يقابل الحقل القانوني بتاعه.
+// يقارن بعد التنظيف: تشكيل/همزات/تاء مربوطة/علامات ترقيم/فراغات مش مهمة.
+var ALIASES = {
+  id: ['id', 'ID', '#', 'no', 'number', 'رقم العملية', 'رقم العمليه', 'رقم المعاملة', 'رقم المعامله',
+       'رقم العمليه', 'م', 'مسلسل', 'الرقم التسلسلي للمعاملة'],
+  branch_name: ['branch', 'branch name', 'branchname', 'الفرع', 'فرع', 'اسم الفرع', 'الفرع التابع له'],
+  employee_name: ['employee', 'employee name', 'employeename', 'الموظف', 'اسم الموظف', 'موظف',
+                  'البائع', 'المستخدم'],
+  customer_name: ['customer', 'customer name', 'customername', 'العميل', 'اسم العميل', 'اسم العميل ',
+                  'الاسم'],
+  national_id: ['national_id', 'national id', 'nationalid', 'nid', 'الرقم القومي', 'الرقم القومى',
+                'رقم قومي', 'رقم البطاقة', 'بطاقة الرقم القومي'],
+  mac_address: ['mac', 'mac address', 'macaddress', 'mac_address', 'الماك', 'ماك الجهاز', 'ماك',
+                'ماك الجهاز (mac)', 'ماك الجهاز (MAC)', 'عنوان الماك', 'عنوان الماك (mac)'],
+  serial_number: ['serial', 'serial number', 'serialnumber', 'serial_number', 'sn', 's/n',
+                  'السيريال', 'سيريال', 'الرقم التسلسلي', 'رقم السيريال', 'سيريال الجهاز',
+                  'السيريال نمبر'],
+  device_model: ['device model', 'devicemodel', 'device_model', 'model', 'الموديل', 'موديل الجهاز',
+                 'موديل', 'الطراز'],
+  device_time: ['device time', 'devicetime', 'device_time', 'وقت الجهاز', 'وقت الشاشة',
+                'تاريخ ووقت شاشة الجهاز', 'تاريخ ووقت الجهاز', 'وقت الفك'],
+  security_status: ['security status', 'securitystatus', 'security_status', 'الحالة الأمنية',
+                    'الحاله الامنيه', 'حالة الفحص', 'نتيجة الفحص', 'الحالة'],
+  status_note: ['status note', 'statusnote', 'status_note', 'تفاصيل الفحص والتطابق',
+                'تفاصيل الفحص', 'ملاحظات الفحص', 'التفاصيل', 'الملاحظات'],
+  duplicate_confirm_note: ['duplicate confirm note', 'duplicateconfirmnote', 'duplicate_confirm_note',
+                           'ملاحظات التأكيد', 'ملاحظات التاكيد', 'تأكيد التكرار', 'تاكيد التكرار'],
+  created_at: ['created at', 'createdat', 'created_at', 'تاريخ الإدخال', 'تاريخ الادخال',
+               'تاريخ التسجيل', 'التاريخ', 'وقت الإدخال']
+};
+
 function props_() { return PropertiesService.getScriptProperties(); }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function clean_(v) { return (v === undefined || v === null) ? '' : String(v).trim(); }
 function tokenOk_(t) { var want = props_().getProperty('ACCESS_TOKEN'); return !want || clean_(t) === want; }
 
+/** تنظيف اسم عمود: حروف صغيرة، بدون تشكيل/تطويل، همزات وألف مقصورة وتاء مربوطة موحّدة، بدون ترقيم. */
+function norm_(v) {
+  var s = clean_(v).toLowerCase();
+  s = s.replace(/[\u064B-\u0652\u0640]/g, '');
+  s = s.replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي');
+  s = s.replace(/[^\w\u0621-\u064A]+/g, ' ');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/** 3 = اسم مطابق بالضبط، 2 = اسم موجود جوه العنوان، 0 = لا شيء. */
+function nameScore_(nh, key) {
+  var list = [key].concat(ALIASES[key] || []);
+  var best = 0;
+  for (var i = 0; i < list.length; i++) {
+    var a = norm_(list[i]);
+    if (!a) continue;
+    if (nh === a) { if (best < 3) best = 3; continue; }
+    if (a.length >= 5 && (' ' + nh + ' ').indexOf(' ' + a + ' ') > -1 && best < 2) best = 2;
+  }
+  return best;
+}
+
+/**
+ * يحسب خريطة الحقول على الأعمدة: {branch_name: 1, ...} (أرقام أعمدة تبدأ من صفر).
+ * الأسماء الأول، وبعدين المكان لو مفيش أي اسم مفهوم. وعند التساوي، العمود اللي فيه بيانات بيفوز.
+ */
+function resolveMap_(head, rows) {
+  var n = head.length;
+  var nh = [], filled = [];
+  for (var i = 0; i < n; i++) {
+    nh.push(norm_(head[i]));
+    var c = 0;
+    for (var r = 0; r < rows.length; r++) {
+      var v = rows[r][i];
+      if (v !== '' && v !== null && v !== undefined) c++;
+    }
+    filled.push(c);
+  }
+
+  var cands = [];
+  for (var k = 0; k < HEADERS.length; k++) {
+    var key = HEADERS[k];
+    for (var col = 0; col < n; col++) {
+      var s = nameScore_(nh[col], key);
+      if (s > 0) cands.push({ key: key, col: col, score: s * 100000 + Math.min(filled[col], 99999) });
+    }
+  }
+  cands.sort(function (a, b) { return (b.score - a.score) || (a.col - b.col); });
+
+  var map = {}, usedCol = {}, matched = 0;
+  for (var c2 = 0; c2 < cands.length; c2++) {
+    var cd = cands[c2];
+    if (map[cd.key] !== undefined || usedCol[cd.col]) continue;
+    map[cd.key] = cd.col;
+    usedCol[cd.col] = true;
+    matched++;
+  }
+
+  // مفيش أي اسم مفهوم خالص (صف عنوان أو أسماء غريبة): نرجع للترتيب القانوني بالمكان.
+  if (matched === 0) {
+    var next = 0;
+    for (var k2 = 0; k2 < HEADERS.length; k2++) {
+      var key2 = HEADERS[k2];
+      while (next < n && usedCol[next]) next++;
+      if (next >= n) break;
+      map[key2] = next;
+      usedCol[next] = true;
+    }
+  }
+  return map;
+}
+
 function sheet_() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var sh = SHEET_TAB ? ss.getSheetByName(SHEET_TAB) : ss.getSheets()[0];
-  var width = Math.max(sh.getLastColumn(), 1);
-  var head = sh.getRange(1, 1, 1, width).getValues()[0].map(String);
-  var missing = HEADERS.filter(function (h) { return head.indexOf(h) === -1; });
-  if (missing.length) sh.getRange(1, head.length + 1, 1, missing.length).setValues([missing]);
+  if (!sh) throw new Error('sheet_not_found');
   return sh;
 }
 
-function readAll_(sh) {
+/** يقرأ الشيت مرة واحدة ويطلع الخريطة. لا يكتب أي حاجة في صف العناوين. */
+function grid_(sh) {
   var width = Math.max(sh.getLastColumn(), 1);
-  var head = sh.getRange(1, 1, 1, width).getValues()[0].map(String);
-  var last = sh.getLastRow();
-  if (last < 2) return [];
-  var rows = sh.getRange(2, 1, last - 1, width).getValues();
+  var last = Math.max(sh.getLastRow(), 1);
+  var values = sh.getRange(1, 1, last, width).getValues();
+  var head = values[0] || [];
+  var rows = values.length > 1 ? values.slice(1) : [];
+  return { width: width, head: head, rows: rows, map: resolveMap_(head, rows) };
+}
+
+function cell_(row, map, key) {
+  var col = map[key];
+  return col === undefined ? '' : row[col];
+}
+
+function readAll_(sh) {
+  var g = grid_(sh);
   var out = [];
-  for (var i = 0; i < rows.length; i++) {
+  for (var i = 0; i < g.rows.length; i++) {
+    var row = g.rows[i];
+    var empty = true;
+    for (var j = 0; j < row.length; j++) { if (row[j] !== '' && row[j] !== null && row[j] !== undefined) { empty = false; break; } }
+    if (empty) continue;
     var o = { _row: i + 2 };
-    for (var j = 0; j < head.length; j++) { if (head[j]) o[head[j]] = rows[i][j]; }
+    for (var k = 0; k < HEADERS.length; k++) {
+      var key = HEADERS[k];
+      var v = cell_(row, g.map, key);
+      o[key] = (v === null || v === undefined) ? '' : v;
+    }
     o.id = Number(o.id) || (i + 2);
     o.created_at = (o.created_at instanceof Date) ? o.created_at.toString() : clean_(o.created_at);
+    if (o.device_time instanceof Date) o.device_time = o.device_time.toString();
     out.push(o);
   }
   return out.reverse();  // الأحدث أولاً
@@ -86,13 +215,17 @@ function save_(b) {
     cache.put('cr:' + ref, '1', 21600);
   }
   var sh = sheet_();
-  var width = Math.max(sh.getLastColumn(), 1);
-  var head = sh.getRange(1, 1, 1, width).getValues()[0].map(String);
+  var g = grid_(sh);
+  var map = g.map;
+  var width = g.width;
+
   var recs = readAll_(sh);
   var maxId = recs.reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0);
+
   var row = [];
   for (var i = 0; i < width; i++) row.push('');
-  function set(k, v) { var i = head.indexOf(k); if (i > -1) row[i] = v; }
+  function set(k, v) { var c = map[k]; if (c !== undefined && c < width) row[c] = v; }
+
   set('id', maxId + 1);
   set('branch_name', clean_(b.branch_name));
   set('employee_name', clean_(b.employee_name));
@@ -112,6 +245,7 @@ function save_(b) {
 
 function del_(b) {
   var sh = sheet_();
+  var g = grid_(sh);
   var id = clean_(b.id);
   var mac = clean_(b.mac_address).toUpperCase();
   var hits = readAll_(sh).filter(function (r) {
@@ -159,15 +293,22 @@ function gemini_(b) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!tokenOk_(p.token)) return json_({ status: 'error', error: 'unauthorized' });
-  var recs = readAll_(sheet_());
-  return json_({ status: 'success', records: recs, total_records: recs.length });
+  var sh = sheet_();
+  var recs = readAll_(sh);
+  var g = grid_(sh);
+  var cols = {};
+  for (var k = 0; k < HEADERS.length; k++) {
+    var c = g.map[HEADERS[k]];
+    if (c !== undefined) cols[HEADERS[k]] = clean_(g.head[c]) || ('#' + (c + 1));
+  }
+  return json_({ status: 'success', records: recs, total_records: recs.length, columns: cols });
 }
 
 function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
-  if (action === 'version') return json_({ status: 'success', version: 2, features: ['gemini', 'token_read', 'serial_number', 'client_ref'] });
+  if (action === 'version') return json_({ status: 'success', version: 3, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping'] });
   if (action === 'gemini') return gemini_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
