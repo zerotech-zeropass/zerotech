@@ -152,6 +152,11 @@
                 <span id="btnManageUsersText">👥 إدارة المستخدمين</span>
             </button>
 
+            <!-- Passwords (For Master Only) -->
+            <button id="btnPasswords" onclick="openPasswordsModal()" class="hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 text-amber-200 text-xs font-bold transition">
+                <span>🔑 كلمات المرور</span>
+            </button>
+
             <!-- WhatsApp Config Button (For Master Only) -->
             <button id="btnWhatsappConfig" onclick="openWhatsappConfigModal()" class="hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/40 text-emerald-200 text-xs font-bold transition">
                 <span>📱 أرقام الواتساب</span>
@@ -762,6 +767,8 @@
             setTimeout(() => flushOutbox(true), 1500);
             // وبعدين نقرأ الأرقام والفروع من الخادم (هي اللي بتتعدل مرة واحدة وتظهر على كل الأجهزة).
             loadSharedSettings();
+            // وقائمة المستخدمين كمان: تغيير الباسورد لازم يشتغل على كل الأجهزة.
+            loadServerUsers();
 
             window.addEventListener('online', () => { updateNetBanner(); flushOutbox(); if (currentUser) refreshLiveFeed(); });
             document.addEventListener('visibilitychange', () => { if (!document.hidden && currentUser) refreshLiveFeed(); });
@@ -938,6 +945,111 @@
         }
 
         // ==========================================
+        // USERS: the list lives on the backend so a password change works on every device
+        // ==========================================
+        async function loadServerUsers() {
+            if (!webhookUrl()) return null;
+            try {
+                const base = webhookUrl();
+                const res = await fetch(base + (base.indexOf('?') > -1 ? '&' : '?') + 'action=users&t=' + Date.now());
+                const data = await res.json();
+                if (data && data.status === 'success' && Array.isArray(data.users) && data.users.length) {
+                    const list = data.users.map((u, i) => ({
+                        id: i + 1,
+                        username: u.username,
+                        passwordHash: u.passwordHash,
+                        role: u.role || 'sales',
+                        name: u.name || u.username,
+                        branch: u.branch || 'جميع الفروع',
+                        mustChangePassword: !!u.mustChangePassword
+                    }));
+                    localStorage.setItem('system_users', JSON.stringify(list));
+                    return list;
+                }
+                return null;
+            } catch (e) { return null; } // أوفلاين: نكمل بالقائمة المحلية
+        }
+
+        // رفع قائمة المستخدمين للخادم — التصريح بكلمة مرور الماستر نفسها.
+        async function pushUsersToServer(masterPassword) {
+            if (!webhookUrl()) return false;
+            try {
+                const res = await sheetPost({
+                    action: 'save_users',
+                    username: currentUser ? currentUser.username : 'admin',
+                    password_hash: await sha256Hex(masterPassword),
+                    users: getUsers().map(u => ({
+                        username: u.username,
+                        passwordHash: u.passwordHash,
+                        role: u.role,
+                        name: u.name,
+                        branch: u.branch,
+                        mustChangePassword: !!u.mustChangePassword
+                    }))
+                });
+                if (res && res.status === 'success') {
+                    if (Array.isArray(res.users) && res.users.length) {
+                        localStorage.setItem('system_users', JSON.stringify(res.users.map((u, i) => ({
+                            id: i + 1, username: u.username, passwordHash: u.passwordHash, role: u.role,
+                            name: u.name, branch: u.branch, mustChangePassword: !!u.mustChangePassword
+                        }))));
+                    }
+                    return true;
+                }
+                Swal.fire({
+                    icon: 'error',
+                    title: 'الخادم رفض تغيير كلمات المرور',
+                    html: '<p class="text-xs text-slate-300">اتأكد إن كلمة مرور الماستر اللي كتبتها صح، وإن السكريبت الجديد هو المتنشر.</p>'
+                });
+                return false;
+            } catch (e) {
+                Swal.fire({ icon: 'error', title: 'مفيش اتصال بالخادم', text: 'كلمات المرور ما اتغيرتش على السيرفر.' });
+                return false;
+            }
+        }
+
+        async function openPasswordsModal() {
+            const users = getUsers();
+            const opts = users.map(u => `<option value="${esc(u.username)}">${esc(u.name)} — ${esc(u.username)} (${esc(u.role)})</option>`).join('');
+            const res = await Swal.fire({
+                title: '🔑 تغيير كلمة المرور',
+                html: `
+                    <div class="space-y-2 text-right">
+                        <p class="text-[11px] text-slate-400">هتتغير على كل الأجهزة بعد الحفظ. اكتب كلمة مرور الماستر الحالية للتأكيد.</p>
+                        <select id="pwUser" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">${opts}</select>
+                        <input id="pwNew" type="password" placeholder="كلمة المرور الجديدة" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
+                        <input id="pwNew2" type="password" placeholder="تأكيد كلمة المرور الجديدة" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
+                        <input id="pwMaster" type="password" placeholder="كلمة مرور الماستر الحالية" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
+                    </div>`,
+                showCancelButton: true,
+                confirmButtonText: 'حفظ',
+                cancelButtonText: 'إلغاء',
+                preConfirm: () => {
+                    const u = document.getElementById('pwUser').value;
+                    const a = document.getElementById('pwNew').value.trim();
+                    const b = document.getElementById('pwNew2').value.trim();
+                    const m = document.getElementById('pwMaster').value.trim();
+                    if (a.length < 6) { Swal.showValidationMessage('كلمة المرور 6 حروف على الأقل'); return false; }
+                    if (a !== b) { Swal.showValidationMessage('التأكيد مش مطابق'); return false; }
+                    if (!m) { Swal.showValidationMessage('اكتب كلمة مرور الماستر'); return false; }
+                    return { u, a, m };
+                }
+            });
+            if (!res.isConfirmed || !res.value) return;
+            const list = getUsers();
+            const target = list.find(x => x.username === res.value.u);
+            if (!target) return;
+            target.passwordHash = await sha256Hex(res.value.a);
+            target.mustChangePassword = false;
+            delete target.password;
+            saveUsers(list);
+            const ok = await pushUsersToServer(res.value.m);
+            if (ok) {
+                Swal.fire({ icon: 'success', title: 'تم تغيير كلمة المرور', text: 'هتشتغل على كل الأجهزة من دلوقتي.', timer: 2400, showConfirmButton: false });
+            }
+        }
+
+        // ==========================================
         // READ STATUS: never let a failed backend read look like "no data"
         // ==========================================
         function showReadError(kind) {
@@ -1049,14 +1161,6 @@
                 Swal.fire({ icon: 'error', title: 'مفيش رابط خادم', text: 'اضبط رابط Google Sheets Webhook في الإعدادات الأول.' });
                 return null;
             }
-            if (!accessToken()) {
-                Swal.fire({
-                    icon: 'error',
-                    title: 'مفتاح الوصول مطلوب',
-                    html: '<p class="text-xs text-slate-300">حفظ الأرقام والفروع محتاج «مفتاح الوصول للسجل (ACCESS_TOKEN)» على هذا الجهاز. اكتبه في الإعدادات الأول.</p>'
-                });
-                return null;
-            }
             try {
                 const res = await sheetPost({ action: 'save_settings', whatsapp_phone: whatsapp, branches: branches });
                 if (res && res.status === 'success' && res.settings) {
@@ -1073,8 +1177,8 @@
 
         function sharedSettingsError(code) {
             const map = {
-                unauthorized: 'مفتاح الوصول (ACCESS_TOKEN) غلط أو مش مكتوب على هذا الجهاز، فالسيرفر رفض الحفظ.',
-                token_not_configured: 'السكريبت على الخادم لسه مش فيه ACCESS_TOKEN، فلازم تضيفه في Script properties الأول.',
+                unauthorized: 'الخادم رفض الطلب. راجع إن السكريبت الجديد هو اللي متنشر.',
+                token_not_configured: 'السكريبت القديم لسه هو اللي متنشر — لازم redeploy للسكريبت الجديد.',
                 no_phones: 'اكتب رقم واتساب واحد على الأقل (مع كود الدولة).',
                 no_branches: 'اكتب فروع الشركة مفصولة بفواصل.',
                 bad_json: 'السيرفر ما فهمش الطلب. راجع رابط الـ Webhook.'
@@ -1419,6 +1523,8 @@
                     masterWhatsappDisplay.textContent = getSharedSettings().whatsapp_phone || DEFAULT_WHATSAPP_PHONE;
                 }
                 btnSettings.classList.remove('hidden');
+                const btnPw = document.getElementById('btnPasswords');
+                if (btnPw) btnPw.classList.remove('hidden');
                 if (topStatusCards) topStatusCards.classList.remove('hidden'); // SHOW status cards EXCLUSIVELY for master
 
                 subtext.textContent = 'يعرض جميع العمليات لكل فروع الشركة بلا استثناء';
@@ -2030,6 +2136,15 @@
                 document.getElementById('reviewSection').scrollIntoView({ behavior: 'smooth' });
                 renderRepRequestPanel();
 
+                // الحفظ تلقائي: الاستخراج خلص، فالمعاملة بتتحفظ على سجل الماستر من غير زرار.
+                if (!window.__autoSaving) {
+                    window.__autoSaving = true;
+                    window.__lastSaveWasAuto = true;
+                    try { await saveRecordToSheets(); }
+                    catch (e) { console.warn('auto-save failed:', e); }
+                    finally { window.__autoSaving = false; }
+                }
+
             } catch (err) {
                 console.error(err);
                 Swal.fire({
@@ -2291,9 +2406,11 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 `;
             }
 
+            const wasAuto = !!window.__lastSaveWasAuto;
+            window.__lastSaveWasAuto = false;
             Swal.fire({
                 icon: 'success',
-                title: 'تم تسجيل المعاملة بنجاح! 💾',
+                title: wasAuto ? '✅ اتحفظت تلقائياً على سجل الماستر' : 'تم تسجيل المعاملة بنجاح! 💾',
                 html: `
                     <p class="text-xs text-slate-300 mb-3">تم حفظ العملية في Google Sheets. اضغط بالأسفل لإرسال الإشعار للإدارة فوراً:</p>
                     <div class="space-y-2">
