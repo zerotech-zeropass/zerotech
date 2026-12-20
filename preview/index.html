@@ -203,21 +203,6 @@
             </button>
         </div>
 
-        <!-- Top Status Cards -->
-        <div id="topStatusCards" class="grid grid-cols-1 md:grid-cols-2 gap-4 hidden">
-            <div class="glass-card p-4 rounded-2xl flex items-center gap-3 border-l-4 border-l-emerald-500">
-                <div class="text-2xl">⚡</div>
-                <div>
-                    <h4 class="text-xs text-slate-400">الذكاء الاصطناعي</h4>
-                    <p class="text-sm font-bold text-white">Gemini Vision 3.5 Lite</p>
-                </div>
-            </div>
-            <div class="glass-card p-4 rounded-2xl flex items-center gap-3 border-l-4 border-l-amber-500">
-                <div class="text-2xl">📊</div>
-                <div>
-                    <h4 class="text-xs text-slate-400">قاعدة البيانات</h4>
-                    <p class="text-sm font-bold text-white">Google Sheets مركزي مباشر</p>
-                </div>
             </div>
         </div>
 
@@ -959,6 +944,8 @@
                 if (!serverSettings) return;
                 // مرة واحدة بس لكل جهاز، وبعد أول قراءة ناجحة من الخادم.
                 if (localStorage.getItem('shared_settings_synced')) return;
+                // الخادم فيه إعدادات محفوظة خلاص؟ مفيش داعي لأي عرض رفع: الأجهزة تقرأ منه ومش ترفع فوقه.
+                if (serverSettings.updated_at) { localStorage.setItem('shared_settings_synced', '1'); return; }
                 let before = {};
                 try { before = JSON.parse(localStorage.getItem('shared_settings_local_before') || '{}'); } catch (e) { before = {}; }
                 const wa = String(before.whatsapp_phone || '').trim();
