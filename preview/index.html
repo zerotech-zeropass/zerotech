@@ -154,7 +154,7 @@
 
             <!-- Passwords (For Master Only) -->
             <button id="btnPasswords" onclick="openPasswordsModal()" class="hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 text-amber-200 text-xs font-bold transition">
-                <span>🔑 كلمات المرور</span>
+                <span>👤 الحسابات</span>
             </button>
 
             <!-- WhatsApp Config Button (For Master Only) -->
@@ -1008,44 +1008,86 @@
             }
         }
 
+        function syncAccountUsername() {
+            const sel = document.getElementById('accUser');
+            const field = document.getElementById('accUsername');
+            if (!sel || !field) return;
+            const u = getUsers().find(x => x.username === sel.value);
+            if (u) field.value = u.username;
+        }
+
         async function openPasswordsModal() {
+            if (!currentUser || currentUser.role !== 'master') {
+                Swal.fire({ icon: 'error', title: 'الصلاحية دي للماستر بس' });
+                return;
+            }
             const users = getUsers();
             const opts = users.map(u => `<option value="${esc(u.username)}">${esc(u.name)} — ${esc(u.username)} (${esc(u.role)})</option>`).join('');
             const res = await Swal.fire({
-                title: '🔑 تغيير كلمة المرور',
+                title: '👤 تعديل حساب',
                 html: `
                     <div class="space-y-2 text-right">
-                        <p class="text-[11px] text-slate-400">هتتغير على كل الأجهزة بعد الحفظ. اكتب كلمة مرور الماستر الحالية للتأكيد.</p>
-                        <select id="pwUser" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">${opts}</select>
-                        <input id="pwNew" type="password" placeholder="كلمة المرور الجديدة" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
-                        <input id="pwNew2" type="password" placeholder="تأكيد كلمة المرور الجديدة" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
-                        <input id="pwMaster" type="password" placeholder="كلمة مرور الماستر الحالية" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
+                        <p class="text-[11px] text-slate-400">تقدر تغيّر اسم المستخدم وكلمة المرور لأي حساب — وكمان حسابك. التغيير بيتحفظ على السيرفر وبيشتغل على كل الأجهزة.</p>
+                        <select id="accUser" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">${opts}</select>
+                        <input id="accUsername" type="text" placeholder="اسم المستخدم" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono text-white">
+                        <input id="accPass" type="password" placeholder="كلمة مرور جديدة (اتركها فاضية لو مش عايز تغيّرها)" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
+                        <input id="accMaster" type="password" placeholder="كلمة مرور الماستر الحالية (للتأكيد)" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white">
                     </div>`,
                 showCancelButton: true,
                 confirmButtonText: 'حفظ',
                 cancelButtonText: 'إلغاء',
+                didOpen: () => {
+                    syncAccountUsername();
+                    const sel = document.getElementById('accUser');
+                    if (sel) sel.addEventListener('change', syncAccountUsername);
+                },
                 preConfirm: () => {
-                    const u = document.getElementById('pwUser').value;
-                    const a = document.getElementById('pwNew').value.trim();
-                    const b = document.getElementById('pwNew2').value.trim();
-                    const m = document.getElementById('pwMaster').value.trim();
-                    if (a.length < 6) { Swal.showValidationMessage('كلمة المرور 6 حروف على الأقل'); return false; }
-                    if (a !== b) { Swal.showValidationMessage('التأكيد مش مطابق'); return false; }
-                    if (!m) { Swal.showValidationMessage('اكتب كلمة مرور الماستر'); return false; }
-                    return { u, a, m };
+                    const oldName = document.getElementById('accUser').value;
+                    const newName = document.getElementById('accUsername').value.trim().toLowerCase();
+                    const pass = document.getElementById('accPass').value.trim();
+                    const master = document.getElementById('accMaster').value.trim();
+                    if (!newName || newName.length < 3) { Swal.showValidationMessage('اسم المستخدم 3 حروف على الأقل'); return false; }
+                    if (/\s/.test(newName)) { Swal.showValidationMessage('اسم المستخدم من غير مسافات'); return false; }
+                    if (getUsers().some(u => u.username !== oldName && u.username.toLowerCase() === newName)) {
+                        Swal.showValidationMessage('اسم المستخدم ده مستخدم بالفعل'); return false;
+                    }
+                    if (pass && pass.length < 6) { Swal.showValidationMessage('كلمة المرور 6 حروف على الأقل'); return false; }
+                    if (!master) { Swal.showValidationMessage('اكتب كلمة مرور الماستر'); return false; }
+                    return { oldName, newName, pass, master };
                 }
             });
             if (!res.isConfirmed || !res.value) return;
-            const list = getUsers();
-            const target = list.find(x => x.username === res.value.u);
+
+            const { oldName, newName, pass, master } = res.value;
+            const before = getUsers();
+            const list = JSON.parse(JSON.stringify(before));
+            const target = list.find(u => u.username === oldName);
             if (!target) return;
-            target.passwordHash = await sha256Hex(res.value.a);
-            target.mustChangePassword = false;
-            delete target.password;
+            const isSelf = currentUser.username === oldName;
+
+            target.username = newName;
+            if (pass) { target.passwordHash = await sha256Hex(pass); target.mustChangePassword = false; }
             saveUsers(list);
-            const ok = await pushUsersToServer(res.value.m);
-            if (ok) {
-                Swal.fire({ icon: 'success', title: 'تم تغيير كلمة المرور', text: 'هتشتغل على كل الأجهزة من دلوقتي.', timer: 2400, showConfirmButton: false });
+
+            // التصريح بكلمة مرور الماستر الحالية (وقبل ما نغيّر اسمه على الجهاز)
+            const ok = await pushUsersToServer(master);
+            if (!ok) {
+                saveUsers(before); // نرجّع كل حاجة زي ما كانت
+                return;
+            }
+
+            if (isSelf) {
+                currentUser.username = newName;
+                if (pass) currentUser.passwordHash = target.passwordHash;
+                localStorage.setItem('active_session_user', JSON.stringify(currentUser));
+                Swal.fire({
+                    icon: 'success',
+                    title: 'تم تحديث حسابك',
+                    html: `<p class="text-xs text-slate-300">اسم المستخدم الجديد: <b>${esc(newName)}</b></p>
+                           <p class="text-[11px] text-slate-400 mt-1">${pass ? 'وكلمة المرور الجديدة اللي كتبتها.' : 'وكلمة المرور زي ما هي.'} لو خرجت، ادخل بالاسم ده.</p>`
+                });
+            } else {
+                Swal.fire({ icon: 'success', title: 'تم تحديث الحساب', text: 'التغيير اتحفظ على السيرفر وبيشتغل على كل الأجهزة.', timer: 2400, showConfirmButton: false });
             }
         }
 
@@ -1320,6 +1362,8 @@
             const username = document.getElementById('loginUsername').value.trim();
             const pass = document.getElementById('loginPassword').value.trim();
 
+            // أحدث نسخة من الحسابات على السيرفر الأول: الباسورد القديم ما يشتغلش بعد ما الماستر يغيّره
+            await loadServerUsers();
             const users = getUsers();
             let user = null;
             for (const u of users) {
