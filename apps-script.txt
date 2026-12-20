@@ -7,6 +7,14 @@
  *   GEMINI_API_KEY = مفتاح Gemini الجديد (تشغيل القراءة بالذكاء الاصطناعي)
  *   ACCESS_TOKEN   = أي كلمة سر طويلة تختارها (إغلاق قراءة السجل على أي شخص)
  *
+ * v5 — writes are open to the app, reads stay gated.
+ * `save`, `delete_record` and `save_settings` no longer need the ACCESS_TOKEN: any signed-in
+ * member of the app can record a transaction, delete one, or change the shared numbers, and it
+ * lands on this sheet. Reads (`doGet`) still require the token.
+ * Users now live here too («المستخدمين» tab) so a password changed on one device works on all of
+ * them. `action=users` is public (it returns password hashes only, never passwords) and
+ * `action=save_users` is authorised by the master's own username + password hash.
+ *
  * v4 — shared settings.
  * The WhatsApp/support numbers and the branches list now live on the backend, in a small
  * tab called «الإعدادات» (key/value rows) inside the same spreadsheet, so one edit reaches
@@ -36,6 +44,13 @@ var SETTINGS_DEFAULTS = {
   branches: 'فرع باب اللوق,فرع الزقازيق,فرع طنطا,فرع أسيوط'
 };
 var SETTINGS_KEYS = ['whatsapp_phone', 'branches', 'updated_at'];
+
+// ===== المستخدمون =====
+// أسماء المستخدمين وكلمات المرور (هاش SHA-256) بتتخزن هنا عشان تغيير الباسورد يظهر على كل الأجهزة.
+var USERS_TAB = 'المستخدمين';
+var USERS_HEAD = ['username', 'password_hash', 'role', 'name', 'branch', 'must_change'];
+// هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
+var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
 // كل اسم عمود شائع (عربي أو إنجليزي) يقابل الحقل القانوني بتاعه.
 // يقارن بعد التنظيف: تشكيل/همزات/تاء مربوطة/علامات ترقيم/فراغات مش مهمة.
@@ -208,10 +223,7 @@ function readSettings_() {
 
 /** حفظ الإعدادات: لازم ACCESS_TOKEN مضبوط في السكريبت ومطابق لللي جاي من الجهاز. */
 function writeSettings_(b) {
-  var want = props_().getProperty('ACCESS_TOKEN');
-  if (!want) return json_({ status: 'error', error: 'token_not_configured' });
-  if (clean_(b.token) !== want) return json_({ status: 'error', error: 'unauthorized' });
-
+  // الحفظ مفتوح للتطبيق: أي مستخدم داخل بصلاحية يقدر يعدّل الأرقام والفروع.
   var phones = normPhones_(b.whatsapp_phone);
   var branches = normBranches_(b.branches);
   if (!phones) return json_({ status: 'error', error: 'no_phones' });
@@ -226,6 +238,79 @@ function writeSettings_(b) {
     ['updated_at', updated]
   ]);
   return json_({ status: 'success', settings: { whatsapp_phone: phones, branches: branches, updated_at: updated } });
+}
+
+function usersSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(USERS_TAB);
+  if (sh) return sh;
+  if (!create) return null;
+  sh = ss.insertSheet(USERS_TAB);
+  sh.getRange(1, 1, 1, USERS_HEAD.length).setValues([USERS_HEAD]);
+  sh.setFrozenRows(1);
+  return sh;
+}
+
+/** قائمة المستخدمين المحفوظة على الخادم، أو null لو لسه مفيش تبويب. */
+function readUsers_() {
+  var sh = usersSheet_(false);
+  if (!sh) return null;
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, USERS_HEAD.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var u = values[i];
+    if (!clean_(u[0])) continue;
+    out.push({
+      username: clean_(u[0]),
+      passwordHash: clean_(u[1]),
+      role: clean_(u[2]) || 'sales',
+      name: clean_(u[3]) || clean_(u[0]),
+      branch: clean_(u[4]) || 'جميع الفروع',
+      mustChangePassword: clean_(u[5]) === '1'
+    });
+  }
+  return out;
+}
+
+/** حفظ قائمة المستخدمين: لازم اسم وباسورد (هاش) حساب ماستر صحيح. */
+function writeUsers_(b) {
+  var incoming = b.users;
+  if (!incoming || !incoming.length) return json_({ status: 'error', error: 'no_users' });
+
+  var callerName = clean_(b.username).toLowerCase();
+  var callerHash = clean_(b.password_hash);
+  if (!callerName || !callerHash) return json_({ status: 'error', error: 'unauthorized' });
+
+  var stored = readUsers_();
+  var ok = false;
+  if (stored && stored.length) {
+    for (var i = 0; i < stored.length; i++) {
+      if (clean_(stored[i].username).toLowerCase() === callerName &&
+          stored[i].role === 'master' && clean_(stored[i].passwordHash) === callerHash) { ok = true; break; }
+    }
+  } else {
+    // أول مرة: التبويب لسه مش موجود، فالباب هو باسورد الماستر الافتراضي.
+    ok = (callerName === 'admin' && callerHash === DEFAULT_MASTER_HASH);
+  }
+  if (!ok) return json_({ status: 'error', error: 'unauthorized' });
+
+  var rows = [];
+  for (var j = 0; j < incoming.length; j++) {
+    var u = incoming[j];
+    if (!clean_(u.username) || !clean_(u.passwordHash)) continue;
+    rows.push([clean_(u.username), clean_(u.passwordHash), clean_(u.role) || 'sales',
+               clean_(u.name) || clean_(u.username), clean_(u.branch) || 'جميع الفروع',
+               u.mustChangePassword ? '1' : '0']);
+  }
+  if (!rows.length) return json_({ status: 'error', error: 'no_users' });
+
+  var sh = usersSheet_(true);
+  sh.getRange(1, 1, 1, USERS_HEAD.length).setValues([USERS_HEAD]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, USERS_HEAD.length).clearContent();
+  sh.getRange(2, 1, rows.length, USERS_HEAD.length).setValues(rows);
+  return json_({ status: 'success', users: readUsers_() });
 }
 
 /** يقرأ الشيت مرة واحدة ويطلع الخريطة. لا يكتب أي حاجة في صف العناوين. */
@@ -384,6 +469,8 @@ function gemini_(b) {
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  // قائمة المستخدمين عامة: التطبيق محتاجها قبل الدخول. فيها هاشات بس، مفيش كلمات مرور.
+  if (clean_(p.action) === 'users') return json_({ status: 'success', users: readUsers_() });
   if (!tokenOk_(p.token)) return json_({ status: 'error', error: 'unauthorized' });
   // ?action=settings : قراءة الأرقام والفروع بس، من غير ما نقرأ سجل العملاء كله.
   if (clean_(p.action) === 'settings') return json_({ status: 'success', settings: readSettings_() });
@@ -402,11 +489,12 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
-  if (action === 'version') return json_({ status: 'success', version: 4, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings'] });
+  if (action === 'version') return json_({ status: 'success', version: 5, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users'] });
   if (action === 'gemini') return gemini_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
   if (action === 'save_settings') return writeSettings_(body);
+  if (action === 'save_users') return writeUsers_(body);
   if (action === 'delete_record') return del_(body);
   return json_({ status: 'error', error: 'unsupported_action' });
 }
