@@ -1613,7 +1613,7 @@
             renderApprovalsQueue();
         }
 
-        function openManageSalesModal() {
+        async function openManageSalesModal() {
             const modal = document.getElementById('manageSalesModal');
             const subtitle = document.getElementById('manageSalesSubtitle');
             const formTitle = document.getElementById('formAddUserTitle');
@@ -1638,8 +1638,43 @@
                 masterAssign.classList.add('hidden');
             }
 
+            // القائمة المعروضة لازم تكون قائمة السيرفر مش قائمة الجهاز.
+            // أي حساب موجود على الجهاز بس (اتضاف قبل الإصلاح ولسه ما وصلش للسيرفر)
+            // بيظهر تحت علامة «مش متسجل على السيرفر» وبزرار واحد لتسجيله.
+            const localBefore = getUsers();
+            window.__unregisteredUsers = [];
+            if (webhookUrl()) {
+                const serverList = await loadServerUsers();
+                if (serverList) {
+                    const serverNames = new Set(serverList.map(u => String(u.username).trim().toLowerCase()));
+                    window.__unregisteredUsers = localBefore.filter(u => !serverNames.has(String(u.username).trim().toLowerCase()));
+                }
+            }
+
             renderSalesTable();
             modal.classList.remove('hidden');
+        }
+
+        async function registerLocalUser(id) {
+            const pending = (window.__unregisteredUsers || []).find(u => u.id === id);
+            if (!pending) return;
+            const users = getUsers();
+            if (users.some(u => String(u.username).toLowerCase() === String(pending.username).toLowerCase())) {
+                Swal.fire({ icon: 'error', title: 'اسم المستخدم ده موجود بالفعل على السيرفر' });
+                return;
+            }
+            const before = getUsers();
+            users.push(pending);
+            saveUsers(users);
+            const ok = await pushUsersToServer();
+            if (!ok) {
+                saveUsers(before);
+                renderSalesTable();
+                return;
+            }
+            window.__unregisteredUsers = (window.__unregisteredUsers || []).filter(u => u.id !== id);
+            renderSalesTable();
+            Swal.fire({ icon: 'success', title: 'الحساب اتسجل على السيرفر وبقى شغال من أي جهاز', timer: 2000, showConfirmButton: false });
         }
 
         function closeManageSalesModal() {
@@ -1657,8 +1692,36 @@
                 return u.branch === currentUser.branch && u.role === 'sales';
             });
 
-            if (visibleUsers.length === 0) {
+            // حسابات الجهاز اللي مش على السيرفر: بتظهر لوحدها، مش كحساب عادي
+            const localOnly = (window.__unregisteredUsers || []).filter(u => {
+                if (u.role === 'master') return false;
+                if (currentUser.role === 'master') return true;
+                return u.branch === currentUser.branch && u.role === 'sales';
+            });
+
+            if (visibleUsers.length === 0 && localOnly.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-slate-500">لا يوجد موظفو سيلز مسجلون في هذا الفرع حالياً.</td></tr>`;
+                return;
+            }
+
+            const localOnlyRows = localOnly.map(s => `
+                <tr class="bg-red-500/5">
+                    <td class="p-2.5 font-bold text-white">${s.name}</td>
+                    <td class="p-2.5 font-mono text-indigo-300">${s.username}</td>
+                    <td class="p-2.5 text-slate-300">${s.branch}</td>
+                    <td class="p-2.5">
+                        <span class="px-2 py-0.5 rounded-full text-[10px] bg-red-500/20 text-red-300">مش متسجل على السيرفر</span>
+                    </td>
+                    <td class="p-2.5 text-center">
+                        <button onclick="registerLocalUser(${s.id})" title="تسجيل الحساب على السيرفر" class="px-2 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/40 text-emerald-300 text-[11px] font-semibold transition">
+                            تسجيل على السيرفر
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
+
+            if (visibleUsers.length === 0) {
+                tbody.innerHTML = localOnlyRows;
                 return;
             }
 
@@ -1681,7 +1744,7 @@
                         </button>
                     </td>
                 </tr>
-            `).join('');
+            `).join('') + localOnlyRows;
         }
 
         async function handleAddNewSales(e) {
