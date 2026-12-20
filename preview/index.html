@@ -971,13 +971,32 @@
         }
 
         // رفع قائمة المستخدمين للخادم — التصريح بكلمة مرور الماستر نفسها.
-        async function pushUsersToServer(masterPassword) {
+        function sessionCred() {
+            try { return sessionStorage.getItem('session_cred') || ''; } catch (e) { return ''; }
+        }
+
+        async function askPasswordHash() {
+            const r = await Swal.fire({
+                title: 'تأكيد كلمة المرور',
+                input: 'password',
+                inputPlaceholder: 'كلمة مرور حسابك',
+                showCancelButton: true,
+                confirmButtonText: 'تأكيد',
+                cancelButtonText: 'إلغاء'
+            });
+            if (!r.isConfirmed || !r.value) return '';
+            return await sha256Hex(String(r.value).trim());
+        }
+
+        async function pushUsersToServer(explicitHash) {
             if (!webhookUrl()) return false;
             try {
+                const hash = explicitHash || sessionCred() || await askPasswordHash();
+                if (!hash) return false;
                 const res = await sheetPost({
                     action: 'save_users',
                     username: currentUser ? currentUser.username : 'admin',
-                    password_hash: await sha256Hex(masterPassword),
+                    password_hash: hash,
                     users: getUsers().map(u => ({
                         username: u.username,
                         passwordHash: u.passwordHash,
@@ -1389,6 +1408,8 @@
 
             currentUser = user;
             localStorage.setItem('active_session_user', JSON.stringify(currentUser));
+            // الهاش بيتحفظ للجلسة بس، عشان المدير يقدر يضيف/يعدل سيلز من غير ما يكتب باسورده كل مرة
+            try { sessionStorage.setItem('session_cred', await sha256Hex(pass)); } catch (e) {}
             document.getElementById('loginScreen').classList.add('hidden');
             document.getElementById('loginPassword').value = '';
 
@@ -1451,6 +1472,7 @@
             }).then((res) => {
                 if (res.isConfirmed) {
                     localStorage.removeItem('active_session_user');
+                    try { sessionStorage.removeItem('session_cred'); } catch (e) {}
                     currentUser = null;
                     showLoginScreen();
                 }
@@ -1683,8 +1705,22 @@
                 mustChangePassword: true
             };
 
+            const before = getUsers();
             users.push(newUser);
             saveUsers(users);
+
+            // لازم الحساب يوصل للسيرفر، وإلا أي جهاز تاني (وحتى نفس الجهاز بعد التحديث) مش هيلاقيه
+            const pushed = await pushUsersToServer();
+            if (!pushed) {
+                saveUsers(before);
+                renderSalesTable();
+                Swal.fire({
+                    icon: 'error',
+                    title: 'الحساب ما اتحفظش على السيرفر',
+                    text: 'الحساب اتشال تاني. جرّب مرة كمان، ولو استمر راجع الاتصال أو صلاحية حسابك.'
+                });
+                return;
+            }
 
             document.getElementById('newSalesName').value = '';
             document.getElementById('newSalesUsername').value = '';
@@ -1704,6 +1740,7 @@
                 cancelButtonText: 'إلغاء'
             }).then(res => {
                 if (res.isConfirmed) {
+                    const before = getUsers();
                     const users = getUsers();
                     const idx = users.findIndex(u => u.id === id);
                     if (idx !== -1) {
@@ -1711,8 +1748,16 @@
                         delete users[idx].password;
                         users[idx].mustChangePassword = true;
                         saveUsers(users);
-                        Swal.fire({ icon: 'success', title: 'تم تصفير كلمة المرور إلى الافتراضية بنجاح', timer: 1500, showConfirmButton: false });
-                        renderSalesTable();
+                        pushUsersToServer().then(ok => {
+                            if (!ok) {
+                                saveUsers(before);
+                                renderSalesTable();
+                                Swal.fire({ icon: 'error', title: 'التصفير ما اتحفظش على السيرفر', text: 'كلمة المرور رجعت زي ما كانت. جرّب تاني.' });
+                                return;
+                            }
+                            Swal.fire({ icon: 'success', title: 'تم تصفير كلمة المرور إلى الافتراضية بنجاح', timer: 1500, showConfirmButton: false });
+                            renderSalesTable();
+                        });
                     }
                 }
             });
@@ -1729,12 +1774,21 @@
                 confirmButtonColor: '#ef4444'
             }).then(res => {
                 if (res.isConfirmed) {
+                    const before = getUsers();
                     let users = getUsers();
                     users = users.filter(u => u.id !== id);
                     saveUsers(users);
-                    // NOTE: globalRecords and Google Sheets remain 100% UNTOUCHED!
-                    Swal.fire({ icon: 'success', title: 'تم حذف الحساب وإيقاف الدخول', text: 'جميع المعاملات السابقة للموظف محفوظة بالكامل في السجلات والإكسل.', timer: 2500, showConfirmButton: false });
-                    renderSalesTable();
+                    pushUsersToServer().then(ok => {
+                        if (!ok) {
+                            saveUsers(before);
+                            renderSalesTable();
+                            Swal.fire({ icon: 'error', title: 'الحذف ما اتحفظش على السيرفر', text: 'الحساب رجع زي ما كان. جرّب تاني.' });
+                            return;
+                        }
+                        // NOTE: globalRecords and Google Sheets remain 100% UNTOUCHED!
+                        Swal.fire({ icon: 'success', title: 'تم حذف الحساب وإيقاف الدخول', text: 'جميع المعاملات السابقة للموظف محفوظة بالكامل في السجلات والإكسل.', timer: 2500, showConfirmButton: false });
+                        renderSalesTable();
+                    });
                 }
             });
         }
