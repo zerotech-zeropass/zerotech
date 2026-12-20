@@ -51,8 +51,15 @@ var USERS_TAB = 'المستخدمين';
 var USERS_HEAD = ['username', 'password_hash', 'role', 'name', 'branch', 'must_change'];
 
 // النسخة القديمة من التطبيق كانت بتقارن الباسورد على الجهاز، فكانت محتاجة الهاشات في القائمة العامة.
-// من التاريخ ده مفيش هاشات خالص لأي حد: الباسورد بيتأكد على السيرفر بس.
-var LEGACY_HASH_CUTOFF = Date.UTC(2026, 11, 21, 6, 0, 0);
+// بنسيبها تشتغل ١٢ ساعة من أول تشغيل للنسخة دي وبعدها بتتقفل لوحدها، فمفيش هاشات لأي حد بعد كده.
+function legacyCutoff_() {
+  var p = props_();
+  var stored = p.getProperty('LEGACY_HASH_CUTOFF_MS');
+  if (stored) return Number(stored);
+  var t = Date.now() + 12 * 3600 * 1000;
+  p.setProperty('LEGACY_HASH_CUTOFF_MS', String(t));
+  return t;
+}
 
 // بيانات الحساب اللي مسموح تطلع بره السيرفر — من غير هاش الباسورد
 function publicUser_(u) {
@@ -633,7 +640,7 @@ function doGet(e) {
   // مفيش هاشات هنا. النسخة القديمة من التطبيق بتاخد هاشات لحد التاريخ المحدد وبعدها بتتقفل لوحدها.
   if (clean_(p.action) === 'users') {
     var list = readUsers_() || [];
-    var legacy = clean_(p.v) !== '7' && Date.now() < LEGACY_HASH_CUTOFF;
+    var legacy = clean_(p.v) !== '7' && Date.now() < legacyCutoff_();
     return json_({ status: 'success', users: legacy ? list : publicUsers_(list), server_login: true });
   }
   // الأرقام والفروع عامة كمان: كل جهاز لازم يشوفها من السيرفر حتى لو مفيهوش مفتاح.
