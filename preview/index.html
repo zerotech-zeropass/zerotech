@@ -919,8 +919,12 @@
             const waModal = document.getElementById('whatsappConfigModal');
             if (waField && waModal && !waModal.classList.contains('hidden')) waField.value = wa;
             const brField = document.getElementById('settingBranches');
+            const phoneField = document.getElementById('settingWhatsappPhone');
             const setModal = document.getElementById('settingsModal');
-            if (brField && setModal && !setModal.classList.contains('hidden')) brField.value = br;
+            if (setModal && !setModal.classList.contains('hidden')) {
+                if (brField) brField.value = br;
+                if (phoneField) phoneField.value = wa;
+            }
 
             const stamp = document.getElementById('sharedSettingsStamp');
             if (stamp) {
@@ -1600,11 +1604,12 @@
             document.getElementById('settingAccessToken').value = localStorage.getItem('sheet_access_token') || '';
             document.getElementById('settingApiKey').value = localStorage.getItem('gemini_api_key') || '';
             document.getElementById('settingWebhookUrl').value = localStorage.getItem('google_webhook_url') || '';
+            document.getElementById('settingsModal').classList.remove('hidden');
+            // الأرقام والفروع: نقرأ من الخادم الأول، وبعدين نعرض اللي عليه — مش نسخة الجهاز القديمة.
+            await loadSharedSettings();
             const shared = getSharedSettings();
             document.getElementById('settingWhatsappPhone').value = shared.whatsapp_phone;
             document.getElementById('settingBranches').value = shared.branches;
-            document.getElementById('settingsModal').classList.remove('hidden');
-            await loadSharedSettings();
         }
 
         function closeSettingsModal() {
