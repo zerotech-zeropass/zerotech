@@ -471,9 +471,10 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   // قائمة المستخدمين عامة: التطبيق محتاجها قبل الدخول. فيها هاشات بس، مفيش كلمات مرور.
   if (clean_(p.action) === 'users') return json_({ status: 'success', users: readUsers_() });
-  if (!tokenOk_(p.token)) return json_({ status: 'error', error: 'unauthorized' });
-  // ?action=settings : قراءة الأرقام والفروع بس، من غير ما نقرأ سجل العملاء كله.
+  // الأرقام والفروع عامة كمان: كل جهاز لازم يشوفها من السيرفر حتى لو مفيهوش مفتاح.
+  // سجل العملاء نفسه لسه محتاج المفتاح.
   if (clean_(p.action) === 'settings') return json_({ status: 'success', settings: readSettings_() });
+  if (!tokenOk_(p.token)) return json_({ status: 'error', error: 'unauthorized' });
   var sh = sheet_();
   var recs = readAll_(sh);
   var g = grid_(sh);
