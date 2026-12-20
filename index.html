@@ -1443,16 +1443,27 @@
             }
 
             // Update in Users DB
+            const before = getUsers();
             const users = getUsers();
             const idx = users.findIndex(u => u.username === currentUser.username);
+            const newHash = await sha256Hex(newP);
             if (idx !== -1) {
-                users[idx].passwordHash = await sha256Hex(newP);
+                users[idx].passwordHash = newHash;
                 delete users[idx].password;
                 users[idx].mustChangePassword = false;
                 saveUsers(users);
                 currentUser = users[idx];
                 localStorage.setItem('active_session_user', JSON.stringify(currentUser));
             }
+
+            // كلمة المرور الجديدة لازم توصل للسيرفر، وإلا الحساب هيفضل باصورده القديمة على أي جهاز تاني
+            const pushed = await pushUsersToServer();
+            if (!pushed) {
+                saveUsers(before);
+                if (idx !== -1) { currentUser = before[idx] || currentUser; localStorage.setItem('active_session_user', JSON.stringify(currentUser)); }
+                return;
+            }
+            try { sessionStorage.setItem('session_cred', newHash); } catch (e) {}
 
             document.getElementById('changePasswordModal').classList.add('hidden');
             Swal.fire({ icon: 'success', title: 'تم تعيين كلمة المرور بنجاح!', timer: 1500, showConfirmButton: false });

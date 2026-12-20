@@ -49,6 +49,8 @@ var SETTINGS_KEYS = ['whatsapp_phone', 'branches', 'updated_at'];
 // أسماء المستخدمين وكلمات المرور (هاش SHA-256) بتتخزن هنا عشان تغيير الباسورد يظهر على كل الأجهزة.
 var USERS_TAB = 'المستخدمين';
 var USERS_HEAD = ['username', 'password_hash', 'role', 'name', 'branch', 'must_change'];
+var BACKEND_VERSION = 6;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes', 'self_password'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -277,13 +279,13 @@ function readUsers_() {
 /** مين اللي بيحفظ: ماستر (كل حاجة) أو مدير (سيلز فرعه بس). */
 function callerAuth_(stored, name, hash) {
   if (!stored || !stored.length) {
-    if (name === 'admin' && hash === DEFAULT_MASTER_HASH) return { role: 'master', branch: 'جميع الفروع' };
+    if (name === 'admin' && hash === DEFAULT_MASTER_HASH) return { role: 'master', branch: 'جميع الفروع', username: 'admin' };
     return null;
   }
   for (var i = 0; i < stored.length; i++) {
     var u = stored[i];
     if (clean_(u.username).toLowerCase() === name && clean_(u.passwordHash) === hash) {
-      return { role: clean_(u.role), branch: clean_(u.branch) };
+      return { role: clean_(u.role), branch: clean_(u.branch), username: clean_(u.username) };
     }
   }
   return null;
@@ -293,6 +295,32 @@ function callerAuth_(stored, name, hash) {
  * المدير يقدر يضيف/يعدّل/يحذف سيلز في فرعه بس.
  * أي حساب تاني (ماستر، مدير، أو سيلز في فرع تاني) لازم يفضل زي ما هو بالحرف.
  */
+// أي مستخدم مسجّل يقدر يغيّر كلمة مروره هو بس — وبشرط إن باقي القائمة زي ما هي بالحرف
+function selfPasswordOnly_(stored, incoming, auth) {
+  var me = clean_(auth.username).toLowerCase();
+  if (!me) return false;
+  if (incoming.length !== stored.length) return false;
+  var inByName = {};
+  for (var i = 0; i < incoming.length; i++) inByName[clean_(incoming[i].username).toLowerCase()] = incoming[i];
+  var ownChanged = false;
+  for (var j = 0; j < stored.length; j++) {
+    var s = stored[j];
+    var key = clean_(s.username).toLowerCase();
+    var t = inByName[key];
+    if (!t) return false;
+    if (clean_(t.role) !== clean_(s.role)) return false;
+    if (clean_(t.branch) !== clean_(s.branch)) return false;
+    if (clean_(t.name) !== clean_(s.name)) return false;
+    if (key === me) {
+      if (!clean_(t.passwordHash)) return false;
+      if (clean_(t.passwordHash) !== clean_(s.passwordHash)) ownChanged = true;
+    } else if (clean_(t.passwordHash) !== clean_(s.passwordHash)) {
+      return false;
+    }
+  }
+  return ownChanged;
+}
+
 function managerChangeError_(stored, incoming, auth) {
   var byName = {};
   for (var i = 0; i < incoming.length; i++) byName[clean_(incoming[i].username).toLowerCase()] = incoming[i];
@@ -338,10 +366,12 @@ function writeUsers_(b) {
   var auth = callerAuth_(stored, callerName, callerHash);
   if (!auth) return json_({ status: 'error', error: 'unauthorized' });
   if (auth.role !== 'master') {
-    // المدير بس هو اللي يقدر يعدّل مستخدمين (وفي فرعه)، أي دور تاني مرفوض
-    if (auth.role !== 'manager') return json_({ status: 'error', error: 'unauthorized' });
-    var bad = managerChangeError_(stored, incoming, auth);
-    if (bad) return json_({ status: 'error', error: bad });
+    // مسموح لكل مستخدم يغيّر كلمة مروره هو بس. غير كده: المدير يعدّل سيلز فرعه، وأي دور تاني مرفوض
+    if (!selfPasswordOnly_(stored, incoming, auth)) {
+      if (auth.role !== 'manager') return json_({ status: 'error', error: 'unauthorized' });
+      var bad = managerChangeError_(stored, incoming, auth);
+      if (bad) return json_({ status: 'error', error: bad });
+    }
   }
 
   var rows = [];
@@ -517,6 +547,8 @@ function gemini_(b) {
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
+  // رقم نسخة السكربت المنشورة: بيتقرأ من غير مفتاح عشان نعرف إذا كان الـ Deploy الجديد طلع ولا لسه
+  if (clean_(p.action) === 'version') return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES });
   // قائمة المستخدمين عامة: التطبيق محتاجها قبل الدخول. فيها هاشات بس، مفيش كلمات مرور.
   if (clean_(p.action) === 'users') return json_({ status: 'success', users: readUsers_() });
   // الأرقام والفروع عامة كمان: كل جهاز لازم يشوفها من السيرفر حتى لو مفيهوش مفتاح.
@@ -538,7 +570,7 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
-  if (action === 'version') return json_({ status: 'success', version: 6, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes'] });
+  if (action === 'version') return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES });
   if (action === 'gemini') return gemini_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
