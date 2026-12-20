@@ -657,18 +657,20 @@
                 <!-- WhatsApp Notifications Recipient Phone Number -->
                 <div>
                     <label class="block text-xs font-bold text-green-400 mb-1">
-                        رقم واتساب الإدارة / الدعم لاستلام إشعارات الماك (مع كود الدولة):
+                        رقم واتساب الإدارة / الدعم لاستلام إشعارات الماك (مع كود الدولة) — مشترك على كل الأجهزة:
                     </label>
                     <input id="settingWhatsappPhone" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="201012345678">
-                    <p class="text-[11px] text-slate-400 mt-1">يتم إرسال إشعار فوري وتفاصيل فك الباسورد لهذا الرقم عند كل عملية.</p>
+                    <p class="text-[11px] text-slate-400 mt-1">يتم إرسال إشعار فوري وتفاصيل فك الباسورد لهذه الأرقام عند كل عملية. الأرقام مشتركة: أي تعديل من أي جهاز بيظهر على باقي الأجهزة.</p>
                 </div>
 
                 <!-- Branches List -->
                 <div>
                     <label class="block text-xs font-bold text-slate-300 mb-1">
-                        قائمة فروع الشركة (مفصولة بفواصل)
+                        قائمة فروع الشركة (مفصولة بفواصل) — مشتركة على كل الأجهزة
                     </label>
                     <textarea id="settingBranches" rows="2" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs text-white" placeholder="فرع باب اللوق, فرع الزقازيق, فرع طنطا, فرع أسيوط"></textarea>
+                    <p id="sharedSettingsStamp" class="text-[11px] text-emerald-300 mt-1">أرقام الواتساب والفروع مشتركة بين كل الأجهزة — بتتحفظ على الخادم وتظهر على أي جهاز بعد التحديث.</p>
+                    <p class="text-[11px] text-slate-400 mt-1">الحفظ محتاج مفتاح الوصول (ACCESS_TOKEN) على هذا الجهاز.</p>
                 </div>
             </div>
 
@@ -708,7 +710,7 @@
                     </label>
                     <textarea id="modalWhatsappPhones" rows="3" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="مثال: 201012345678, 201198765432"></textarea>
                     <p class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-                        💡 بمجرد أن يقوم أي سيلز في أي فرع بحفظ جهاز DVR، سيتم إرسال الإشعار والتفاصيل لهذه الأرقام مع بيانات الماك والموديل والعميل.
+                        💡 بمجرد أن يقوم أي سيلز في أي فرع بحفظ جهاز DVR، سيتم إرسال الإشعار والتفاصيل لهذه الأرقام مع بيانات الماك والموديل والعميل. التعديل هنا بيتحفظ على الخادم ويظهر على كل الأجهزة.
                     </p>
                 </div>
             </div>
@@ -732,6 +734,9 @@
         const DEFAULT_WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbz5Eu7_I0wpcgM_uHhoL9UGlfq7A1ObeWZoPI5SVb2c4wPEvImwcmtSB0bGdPRbqa232w/exec";
         const DEFAULT_BRANCHES = "فرع باب اللوق,فرع الزقازيق,فرع طنطا,فرع أسيوط";
         const DEFAULT_WHATSAPP_PHONE = "201080131115,201091846721";
+        // الإعدادات المشتركة (أرقام الواتساب + الفروع): مصدرها الخادم، والجهاز بيحتفظ بآخر قراءة.
+        const SHARED_SETTINGS_KEY = 'shared_settings_cache';
+        const SHARED_DEFAULTS = { whatsapp_phone: DEFAULT_WHATSAPP_PHONE, branches: DEFAULT_BRANCHES, updated_at: '' };
 
         // Seeded Initial Users
         const INITIAL_USERS = [
@@ -755,6 +760,8 @@
         // Application Startup
         document.addEventListener('DOMContentLoaded', () => {
             initSystemSettings();
+            // أول حاجة: آخر قيم مشتركة محفوظة على الجهاز (عشان يشتغل أوفلاين من غير ما يفقد الأرقام).
+            applySharedSettings(getSharedSettings(), 'cache');
             initUsersDatabase();
             setupDropZones();
             checkSession();
@@ -762,16 +769,22 @@
             renderOutboxBanner();
             // Anything left from a previous session goes out as soon as we are online.
             setTimeout(() => flushOutbox(true), 1500);
+            // وبعدين نقرأ الأرقام والفروع من الخادم (هي اللي بتتعدل مرة واحدة وتظهر على كل الأجهزة).
+            loadSharedSettings();
 
-            window.addEventListener('online', () => { updateNetBanner(); flushOutbox(); });
+            window.addEventListener('online', () => { updateNetBanner(); flushOutbox(); if (currentUser) refreshLiveFeed(); });
+            document.addEventListener('visibilitychange', () => { if (!document.hidden && currentUser) refreshLiveFeed(); });
+            window.addEventListener('focus', () => { if (currentUser) refreshLiveFeed(); });
             window.addEventListener('offline', updateNetBanner);
 
             // Keep the approval queue, the rep's request state and the outbox fresh
             setInterval(() => {
                 if (document.hidden) return;
                 if (getOutbox().length) flushOutbox(true);
+                loadSharedSettings();
                 if (!currentUser) return;
-                if (currentUser.role === 'master' || getActiveRequest()) refreshLiveFeed();
+                // كل الأجهزة بتسحب السجل من الخادم، مش الماستر بس: الحذف والإضافة لازم يوصلوا للكل.
+                refreshLiveFeed();
             }, 60000);
         });
 
@@ -793,10 +806,19 @@
             if (legacyKey && legacyKey.indexOf('AQ.Ab8RN6') === 0) {
                 localStorage.removeItem('gemini_api_key');
             }
+            // قبل أي قراءة من الخادم: نحتفظ بقيم هذا الجهاز، عشان لو كانت مختلفة نسأله مرة واحدة يرفعها.
+            if (!localStorage.getItem('shared_settings_synced') && !localStorage.getItem('shared_settings_local_before')) {
+                localStorage.setItem('shared_settings_local_before', JSON.stringify({
+                    whatsapp_phone: localStorage.getItem('admin_whatsapp_phone') || '',
+                    branches: localStorage.getItem('branches_list') || ''
+                }));
+            }
             loadBranchesIntoSelector();
         }
 
         function initUsersDatabase() {
+            // النسخة المحلية القديمة من السجل مابقتش مستخدمة (الخادم هو المصدر)، فبنمسحها.
+            localStorage.removeItem('local_cached_records');
             if (!localStorage.getItem('system_users')) {
                 localStorage.setItem('system_users', JSON.stringify(INITIAL_USERS));
             }
@@ -867,6 +889,147 @@
                 err.code = 'bad_response';
                 throw err;
             }
+        }
+
+        // ==========================================
+        // SHARED SETTINGS (أرقام الواتساب + الفروع)
+        // القيم دي مشتركة بين كل الأجهزة: مصدرها الخادم (Apps Script — تبويب «الإعدادات» في نفس الشيت)،
+        // والجهاز بيحتفظ بآخر قراءة عشان يشتغل أوفلاين. الحفظ محتاج ACCESS_TOKEN.
+        // ==========================================
+        function getSharedSettings() {
+            try {
+                const cached = JSON.parse(localStorage.getItem(SHARED_SETTINGS_KEY) || 'null');
+                if (cached && cached.whatsapp_phone && cached.branches) return cached;
+            } catch (e) { /* كاش تالف: نرجع للقيم المحلية */ }
+            return {
+                whatsapp_phone: localStorage.getItem('admin_whatsapp_phone') || SHARED_DEFAULTS.whatsapp_phone,
+                branches: localStorage.getItem('branches_list') || SHARED_DEFAULTS.branches,
+                updated_at: ''
+            };
+        }
+
+        function applySharedSettings(s, source) {
+            if (!s) return false;
+            const wa = String(s.whatsapp_phone || '').trim();
+            const br = String(s.branches || '').trim();
+            if (!wa || !br) return false;
+            localStorage.setItem(SHARED_SETTINGS_KEY, JSON.stringify({
+                whatsapp_phone: wa, branches: br, updated_at: s.updated_at || '', at: Date.now()
+            }));
+            // نفس المفاتيح المحلية القديمة بتتحدّث كمان، عشان أي شاشة بتقرأ منها تلاقي القيمة الصح.
+            localStorage.setItem('admin_whatsapp_phone', wa);
+            localStorage.setItem('branches_list', br);
+
+            const display = document.getElementById('masterWhatsappDisplay');
+            if (display) display.textContent = wa;
+            loadBranchesIntoSelector();
+
+            const waField = document.getElementById('modalWhatsappPhones');
+            const waModal = document.getElementById('whatsappConfigModal');
+            if (waField && waModal && !waModal.classList.contains('hidden')) waField.value = wa;
+            const brField = document.getElementById('settingBranches');
+            const setModal = document.getElementById('settingsModal');
+            if (brField && setModal && !setModal.classList.contains('hidden')) brField.value = br;
+
+            const stamp = document.getElementById('sharedSettingsStamp');
+            if (stamp) {
+                stamp.textContent = source === 'server'
+                    ? '✅ الأرقام والفروع الحالية جاية من الخادم، ومشتركة على كل الأجهزة.'
+                    : 'الأرقام والفروع دي آخر قيمة محفوظة على هذا الجهاز (الخادم غير متاح دلوقتي).';
+            }
+            return true;
+        }
+
+        async function loadSharedSettings() {
+            if (!webhookUrl()) return null;
+            try {
+                const res = await fetch(backendUrl({ action: 'settings', t: Date.now() }));
+                const data = await res.json();
+                if (data && data.status === 'success' && data.settings) {
+                    applySharedSettings(data.settings, 'server');
+                    maybeOfferSettingsUpload(data.settings);
+                    return data.settings;
+                }
+                return null;
+            } catch (e) {
+                // أوفلاين: نكمل بآخر قراءة محفوظة على الجهاز، من غير ما نلمس الأرقام.
+                return null;
+            }
+        }
+
+        // مرة واحدة بعد التحديث: لو الخادم لسه ما استلمش أي إعدادات، والجهاز ده فيه أرقام/فروع مختلفة،
+        // نسأل الماستر يرفعها بدل ما تتكتب فوقها القيم الافتراضية.
+        function maybeOfferSettingsUpload(serverSettings) {
+            try {
+                if (!currentUser || currentUser.role !== 'master') return;
+                if (!accessToken()) return;
+                if (!serverSettings) return;
+                // مرة واحدة بس لكل جهاز، وبعد أول قراءة ناجحة من الخادم.
+                if (localStorage.getItem('shared_settings_synced')) return;
+                let before = {};
+                try { before = JSON.parse(localStorage.getItem('shared_settings_local_before') || '{}'); } catch (e) { before = {}; }
+                const wa = String(before.whatsapp_phone || '').trim();
+                const br = String(before.branches || '').trim();
+                const differs = (wa && wa !== serverSettings.whatsapp_phone) || (br && br !== serverSettings.branches);
+                localStorage.setItem('shared_settings_synced', '1');
+                if (!differs) return;
+                if (localStorage.getItem('shared_settings_asked')) return;
+                localStorage.setItem('shared_settings_asked', '1');
+                Swal.fire({
+                    icon: 'question',
+                    title: 'أرقام محفوظة على هذا الجهاز',
+                    html: `<p class="text-xs text-slate-300 mb-2">الأرقام أو الفروع المحفوظة على الجهاز ده مختلفة عن اللي على الخادم. تحب ترفعها لكل الأجهزة؟</p>
+                           <p class="text-[11px] text-slate-400">أرقام هذا الجهاز: <b>${wa || '-'}</b><br>فروع هذا الجهاز: <b>${br || '-'}</b></p>`,
+                    showCancelButton: true,
+                    confirmButtonText: 'ارفعها لكل الأجهزة',
+                    cancelButtonText: 'استخدم أرقام الخادم'
+                }).then(async (r) => {
+                    if (r.isConfirmed) {
+                        const saved = await saveSharedSettings(wa, br);
+                        if (saved) Swal.fire({ icon: 'success', title: 'اترفعت لكل الأجهزة', timer: 1600, showConfirmButton: false });
+                    } else {
+                        applySharedSettings(serverSettings, 'server');
+                    }
+                });
+            } catch (e) { /* لا تعطّل التطبيق */ }
+        }
+
+        async function saveSharedSettings(whatsapp, branches) {
+            if (!webhookUrl()) {
+                Swal.fire({ icon: 'error', title: 'مفيش رابط خادم', text: 'اضبط رابط Google Sheets Webhook في الإعدادات الأول.' });
+                return null;
+            }
+            if (!accessToken()) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'مفتاح الوصول مطلوب',
+                    html: '<p class="text-xs text-slate-300">حفظ الأرقام والفروع محتاج «مفتاح الوصول للسجل (ACCESS_TOKEN)» على هذا الجهاز. اكتبه في الإعدادات الأول.</p>'
+                });
+                return null;
+            }
+            try {
+                const res = await sheetPost({ action: 'save_settings', whatsapp_phone: whatsapp, branches: branches });
+                if (res && res.status === 'success' && res.settings) {
+                    applySharedSettings(res.settings, 'server');
+                    return res.settings;
+                }
+                Swal.fire({ icon: 'error', title: 'الخادم ما حفظش الإعدادات', html: sharedSettingsError(res && res.error) });
+                return null;
+            } catch (e) {
+                Swal.fire({ icon: 'error', title: 'مفيش اتصال بالخادم', html: '<p class="text-xs text-slate-300">الإعدادات ما اتغيرتش. جرّب تاني وأنت متصل بالإنترنت.</p>' });
+                return null;
+            }
+        }
+
+        function sharedSettingsError(code) {
+            const map = {
+                unauthorized: 'مفتاح الوصول (ACCESS_TOKEN) غلط أو مش مكتوب على هذا الجهاز، فالسيرفر رفض الحفظ.',
+                token_not_configured: 'السكريبت على الخادم لسه مش فيه ACCESS_TOKEN، فلازم تضيفه في Script properties الأول.',
+                no_phones: 'اكتب رقم واتساب واحد على الأقل (مع كود الدولة).',
+                no_branches: 'اكتب فروع الشركة مفصولة بفواصل.',
+                bad_json: 'السيرفر ما فهمش الطلب. راجع رابط الـ Webhook.'
+            };
+            return '<p class="text-xs text-slate-300">' + (map[code] || 'خطأ غير متوقع من الخادم: ' + (code || 'unknown')) + '</p>';
         }
 
         // ==========================================
@@ -1099,30 +1262,33 @@
         // ==========================================
         // ROLE-BASED ACCESS CONTROL (RBAC)
         // ==========================================
-        function openWhatsappConfigModal() {
-            document.getElementById('modalWhatsappPhones').value = localStorage.getItem('admin_whatsapp_phone') || DEFAULT_WHATSAPP_PHONE;
+        async function openWhatsappConfigModal() {
+            document.getElementById('modalWhatsappPhones').value = getSharedSettings().whatsapp_phone;
             document.getElementById('whatsappConfigModal').classList.remove('hidden');
+            await loadSharedSettings();
         }
 
         function closeWhatsappConfigModal() {
             document.getElementById('whatsappConfigModal').classList.add('hidden');
         }
 
-        function saveWhatsappNumbers() {
+        async function saveWhatsappNumbers() {
             const raw = document.getElementById('modalWhatsappPhones').value.trim();
             if (!raw) {
                 Swal.fire({ icon: 'warning', title: 'يرجى كتابة رقم واتساب واحد على الأقل' });
                 return;
             }
-            localStorage.setItem('admin_whatsapp_phone', raw);
+            const saved = await saveSharedSettings(raw, getSharedSettings().branches);
+            if (!saved) return;
             const display = document.getElementById('masterWhatsappDisplay');
-            if (display) display.textContent = raw;
+            if (display) display.textContent = saved.whatsapp_phone;
             closeWhatsappConfigModal();
-            Swal.fire({ icon: 'success', title: 'تم حفظ أرقام الواتساب بنجاح!', timer: 1500, showConfirmButton: false });
+            Swal.fire({ icon: 'success', title: 'تم حفظ الأرقام لكل الأجهزة!', timer: 1500, showConfirmButton: false });
         }
 
         function applyUserPermissions() {
             const role = currentUser.role; // 'sales', 'manager', 'master'
+            loadSharedSettings(); // الأرقام والفروع المشتركة (بعد الدخول)
             const roleBadge = document.getElementById('roleBadgeHeader');
             const headerUser = document.getElementById('headerUserName');
             const headerBranch = document.getElementById('headerBranchName');
@@ -1200,7 +1366,7 @@
                 btnWhatsappConfig.classList.remove('hidden');
                 masterWhatsappBanner.classList.remove('hidden');
                 if (masterWhatsappDisplay) {
-                    masterWhatsappDisplay.textContent = localStorage.getItem('admin_whatsapp_phone') || DEFAULT_WHATSAPP_PHONE;
+                    masterWhatsappDisplay.textContent = getSharedSettings().whatsapp_phone || DEFAULT_WHATSAPP_PHONE;
                 }
                 btnSettings.classList.remove('hidden');
                 if (topStatusCards) topStatusCards.classList.remove('hidden'); // SHOW status cards EXCLUSIVELY for master
@@ -1374,9 +1540,10 @@
         // BRANCH & SETTINGS MANAGEMENT
         // ==========================================
         function loadBranchesIntoSelector() {
-            const listStr = localStorage.getItem('branches_list') || DEFAULT_BRANCHES;
+            const listStr = getSharedSettings().branches || DEFAULT_BRANCHES;
             const branches = listStr.split(',').map(b => b.trim()).filter(Boolean);
             const selector = document.getElementById('branchSelector');
+            const previous = selector.value;
             selector.innerHTML = '';
             branches.forEach(b => {
                 const opt = document.createElement('option');
@@ -1384,44 +1551,59 @@
                 opt.textContent = b;
                 selector.appendChild(opt);
             });
+            // ما نضيّعش اختيار المستخدم لو القائمة اتحدّثت وهو شغال
+            if (previous && branches.indexOf(previous) > -1) selector.value = previous;
         }
 
-        function openSettingsModal() {
+        async function openSettingsModal() {
             document.getElementById('settingAccessToken').value = localStorage.getItem('sheet_access_token') || '';
             document.getElementById('settingApiKey').value = localStorage.getItem('gemini_api_key') || '';
             document.getElementById('settingWebhookUrl').value = localStorage.getItem('google_webhook_url') || '';
-            document.getElementById('settingWhatsappPhone').value = localStorage.getItem('admin_whatsapp_phone') || DEFAULT_WHATSAPP_PHONE;
-            document.getElementById('settingBranches').value = localStorage.getItem('branches_list') || DEFAULT_BRANCHES;
+            const shared = getSharedSettings();
+            document.getElementById('settingWhatsappPhone').value = shared.whatsapp_phone;
+            document.getElementById('settingBranches').value = shared.branches;
             document.getElementById('settingsModal').classList.remove('hidden');
+            await loadSharedSettings();
         }
 
         function closeSettingsModal() {
             document.getElementById('settingsModal').classList.add('hidden');
         }
 
-        function saveSettings() {
+        async function saveSettings() {
             const accessTok = document.getElementById('settingAccessToken').value.trim();
             const key = document.getElementById('settingApiKey').value.trim();
             const webhook = document.getElementById('settingWebhookUrl').value.trim();
             const whatsapp = document.getElementById('settingWhatsappPhone').value.trim();
             const branches = document.getElementById('settingBranches').value.trim();
 
+            // دول إعدادات هذا الجهاز فقط
             localStorage.setItem('sheet_access_token', accessTok);
             localStorage.setItem('gemini_api_key', key);
             localStorage.setItem('google_webhook_url', webhook);
-            localStorage.setItem('admin_whatsapp_phone', whatsapp);
-            localStorage.setItem('branches_list', branches);
+
+            if (!whatsapp || !branches) {
+                Swal.fire({ icon: 'warning', title: 'اكمل أرقام الواتساب وقائمة الفروع' });
+                return;
+            }
+
+            // الأرقام والفروع بتتحفظ على الخادم، عشان أي جهاز تاني يقرأها
+            const saved = await saveSharedSettings(whatsapp, branches);
+            if (!saved) {
+                // إعدادات الجهاز (المفتاح/الرابط) اتحفظت خلاص، بس الأرقام ما اتغيرتش على الخادم.
+                closeSettingsModal();
+                refreshLiveFeed();
+                return;
+            }
 
             loadBranchesIntoSelector();
             closeSettingsModal();
-
             Swal.fire({
                 icon: 'success',
-                title: 'تم حفظ الإعدادات بنجاح',
-                timer: 1500,
+                title: 'تم حفظ الإعدادات لكل الأجهزة',
+                timer: 1600,
                 showConfirmButton: false
             });
-
             refreshLiveFeed();
         }
 
@@ -1988,7 +2170,6 @@
             row.id = globalRecords.length + 1;
             row.created_at = new Date().toLocaleString('ar-EG');
             globalRecords.unshift(row);
-            localStorage.setItem('local_cached_records', JSON.stringify(globalRecords.slice(0, 50)));
             renderFilteredTable(globalRecords);
         }
 
@@ -2004,7 +2185,7 @@
         }
 
         function promptWhatsAppNotification(record) {
-            const rawPhones = localStorage.getItem('admin_whatsapp_phone') || DEFAULT_WHATSAPP_PHONE;
+            const rawPhones = getSharedSettings().whatsapp_phone || DEFAULT_WHATSAPP_PHONE;
             const phoneList = rawPhones.split(',').map(p => formatWhatsappNumber(p)).filter(Boolean);
             
             const waText = 
@@ -2061,8 +2242,10 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         // ==========================================
         async function refreshLiveFeed(isManual = false) {
             if (!webhookUrl()) {
-                const cached = localStorage.getItem('local_cached_records');
-                if (cached) renderFilteredTable(JSON.parse(cached));
+                // مفيش خادم متظبط: نعرض بس اللي في الـ outbox، مش نسخة قديمة محفوظة على الجهاز.
+                globalRecords = [];
+                renderFilteredTable(globalRecords);
+                onRecordsUpdated();
                 renderOutboxBanner();
                 return;
             }
@@ -2070,8 +2253,10 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             try {
                 const data = await sheetRead();
                 if (data && data.status === 'success' && Array.isArray(data.records)) {
+                    // الخادم هو مصدر الحقيقة الوحيد: أي سجل اتحذف من الشيت بيختفي من هنا فوراً،
+                    // ومفيش أي سجل محفوظ على الجهاز بيرجع يظهر تاني.
                     globalRecords = data.records;
-                    localStorage.setItem('local_cached_records', JSON.stringify(globalRecords));
+                    localStorage.setItem('records_synced_at', String(Date.now()));
                     renderFilteredTable(globalRecords);
                     onRecordsUpdated();
                     if (isManual) {
@@ -2093,17 +2278,15 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                             confirmButtonText: 'حسناً'
                         });
                     }
-                    const cached = localStorage.getItem('local_cached_records');
-                    if (cached) { globalRecords = JSON.parse(cached); renderFilteredTable(globalRecords); onRecordsUpdated(); }
-                }
-            } catch (e) {
-                console.warn('Live feed warning:', e);
-                const cached = localStorage.getItem('local_cached_records');
-                if (cached) {
-                    globalRecords = JSON.parse(cached);
+                    // مفتاح غلط أو مش متسجل: ما نعرضش أي سجل قديم، الجدول يفضل فاضي.
+                    globalRecords = [];
                     renderFilteredTable(globalRecords);
                     onRecordsUpdated();
                 }
+            } catch (e) {
+                console.warn('Live feed warning:', e);
+                // أوفلاين: مفيش قراءة جديدة، والجدول بيفضل على آخر قراءة من الخادم في نفس الجلسة.
+                // مفيش رجوع لأي نسخة محفوظة على الجهاز.
             }
             renderOutboxBanner();
         }
@@ -2230,9 +2413,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 }
             }
 
-            // Remove from local memory & cached records
+            // Remove from local memory; the next server read confirms it is gone everywhere.
             globalRecords = globalRecords.filter(r => String(r.id) !== String(recordId));
-            localStorage.setItem('local_cached_records', JSON.stringify(globalRecords.slice(0, 50)));
             renderFilteredTable(globalRecords);
 
             Swal.fire({
