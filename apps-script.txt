@@ -274,7 +274,58 @@ function readUsers_() {
   return out;
 }
 
-/** حفظ قائمة المستخدمين: لازم اسم وباسورد (هاش) حساب ماستر صحيح. */
+/** مين اللي بيحفظ: ماستر (كل حاجة) أو مدير (سيلز فرعه بس). */
+function callerAuth_(stored, name, hash) {
+  if (!stored || !stored.length) {
+    if (name === 'admin' && hash === DEFAULT_MASTER_HASH) return { role: 'master', branch: 'جميع الفروع' };
+    return null;
+  }
+  for (var i = 0; i < stored.length; i++) {
+    var u = stored[i];
+    if (clean_(u.username).toLowerCase() === name && clean_(u.passwordHash) === hash) {
+      return { role: clean_(u.role), branch: clean_(u.branch) };
+    }
+  }
+  return null;
+}
+
+/**
+ * المدير يقدر يضيف/يعدّل/يحذف سيلز في فرعه بس.
+ * أي حساب تاني (ماستر، مدير، أو سيلز في فرع تاني) لازم يفضل زي ما هو بالحرف.
+ */
+function managerChangeError_(stored, incoming, auth) {
+  var byName = {};
+  for (var i = 0; i < incoming.length; i++) byName[clean_(incoming[i].username).toLowerCase()] = incoming[i];
+
+  function same(a, b) {
+    return clean_(a.username) === clean_(b.username) &&
+      clean_(a.passwordHash) === clean_(b.passwordHash) &&
+      clean_(a.role) === clean_(b.role) &&
+      clean_(a.branch) === clean_(b.branch) &&
+      clean_(a.name) === clean_(b.name);
+  }
+
+  for (var j = 0; j < stored.length; j++) {
+    var su = stored[j];
+    var protectedUser = (clean_(su.role) !== 'sales') || (clean_(su.branch) !== auth.branch);
+    if (!protectedUser) continue;
+    var match = byName[clean_(su.username).toLowerCase()];
+    if (!match || !same(su, match)) return 'forbidden';
+  }
+
+  var storedNames = {};
+  for (var k = 0; k < stored.length; k++) storedNames[clean_(stored[k].username).toLowerCase()] = stored[k];
+
+  for (var m = 0; m < incoming.length; m++) {
+    var iu = incoming[m];
+    var existing = storedNames[clean_(iu.username).toLowerCase()];
+    if (clean_(iu.role) !== 'sales' && !existing) return 'forbidden';
+    if (clean_(iu.branch) !== auth.branch && !existing) return 'forbidden';
+  }
+  return '';
+}
+
+/** حفظ قائمة المستخدمين: لازم اسم وباسورد (هاش) حساب صحيح — ماستر أو مدير. */
 function writeUsers_(b) {
   var incoming = b.users;
   if (!incoming || !incoming.length) return json_({ status: 'error', error: 'no_users' });
@@ -284,17 +335,14 @@ function writeUsers_(b) {
   if (!callerName || !callerHash) return json_({ status: 'error', error: 'unauthorized' });
 
   var stored = readUsers_();
-  var ok = false;
-  if (stored && stored.length) {
-    for (var i = 0; i < stored.length; i++) {
-      if (clean_(stored[i].username).toLowerCase() === callerName &&
-          stored[i].role === 'master' && clean_(stored[i].passwordHash) === callerHash) { ok = true; break; }
-    }
-  } else {
-    // أول مرة: التبويب لسه مش موجود، فالباب هو باسورد الماستر الافتراضي.
-    ok = (callerName === 'admin' && callerHash === DEFAULT_MASTER_HASH);
+  var auth = callerAuth_(stored, callerName, callerHash);
+  if (!auth) return json_({ status: 'error', error: 'unauthorized' });
+  if (auth.role !== 'master') {
+    // المدير بس هو اللي يقدر يعدّل مستخدمين (وفي فرعه)، أي دور تاني مرفوض
+    if (auth.role !== 'manager') return json_({ status: 'error', error: 'unauthorized' });
+    var bad = managerChangeError_(stored, incoming, auth);
+    if (bad) return json_({ status: 'error', error: bad });
   }
-  if (!ok) return json_({ status: 'error', error: 'unauthorized' });
 
   var rows = [];
   for (var j = 0; j < incoming.length; j++) {
@@ -490,7 +538,7 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
-  if (action === 'version') return json_({ status: 'success', version: 5, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users'] });
+  if (action === 'version') return json_({ status: 'success', version: 6, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes'] });
   if (action === 'gemini') return gemini_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
