@@ -7,6 +7,12 @@
  *   GEMINI_API_KEY = مفتاح Gemini الجديد (تشغيل القراءة بالذكاء الاصطناعي)
  *   ACCESS_TOKEN   = أي كلمة سر طويلة تختارها (إغلاق قراءة السجل على أي شخص)
  *
+ * v4 — shared settings.
+ * The WhatsApp/support numbers and the branches list now live on the backend, in a small
+ * tab called «الإعدادات» (key/value rows) inside the same spreadsheet, so one edit reaches
+ * every device. doGet returns them as `settings`; doPost action `save_settings` writes them
+ * and is refused unless the request carries the ACCESS_TOKEN.
+ *
  * v3 — column mapping fix.
  * The script no longer assumes the sheet's header row matches HEADERS, and it never
  * rewrites that header row. Every call works out which column holds which field:
@@ -20,6 +26,16 @@ var SHEET_TAB = '';   // '' = أول تبويب في الشيت
 var HEADERS = ['id','branch_name','employee_name','customer_name','national_id','mac_address',
                'serial_number','device_model','device_time','security_status','status_note',
                'duplicate_confirm_note','created_at'];
+
+// ===== الإعدادات المشتركة بين كل الأجهزة =====
+// أرقام الواتساب وقائمة الفروع بتتخزن في تبويب صغير جوه نفس الشيت (مفتاح / قيمة)،
+// عشان تتعدل من التطبيق مرة واحدة وتظهر على كل جهاز. الحفظ محتاج ACCESS_TOKEN.
+var SETTINGS_TAB = 'الإعدادات';
+var SETTINGS_DEFAULTS = {
+  whatsapp_phone: '201080131115,201091846721',
+  branches: 'فرع باب اللوق,فرع الزقازيق,فرع طنطا,فرع أسيوط'
+};
+var SETTINGS_KEYS = ['whatsapp_phone', 'branches', 'updated_at'];
 
 // كل اسم عمود شائع (عربي أو إنجليزي) يقابل الحقل القانوني بتاعه.
 // يقارن بعد التنظيف: تشكيل/همزات/تاء مربوطة/علامات ترقيم/فراغات مش مهمة.
@@ -134,6 +150,82 @@ function sheet_() {
   var sh = SHEET_TAB ? ss.getSheetByName(SHEET_TAB) : ss.getSheets()[0];
   if (!sh) throw new Error('sheet_not_found');
   return sh;
+}
+
+/** تبويب الإعدادات. create=true ينشئه أول مرة (من غير ما يلمس تبويب البيانات). */
+function settingsSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(SETTINGS_TAB);
+  if (sh) return sh;
+  if (!create) return null;
+  sh = ss.insertSheet(SETTINGS_TAB);
+  sh.getRange(1, 1, 1, 2).setValues([['setting', 'value']]);
+  sh.setFrozenRows(1);
+  return sh;
+}
+
+/** أرقام مبعوجة أو فيها مسافات أو + تتظبط: 20xxxxxxxxxx,20yyyyyyyyyy */
+function normPhones_(v) {
+  var parts = clean_(v).split(/[,\n;]+/), out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var p = parts[i].replace(/[^0-9]/g, '');
+    if (!p) continue;
+    if (p.indexOf('00') === 0) p = p.slice(2);
+    if (p.length === 11 && p.charAt(0) === '0') p = '2' + p;        // 01012345678 -> 201012345678
+    else if (p.length === 10 && p.charAt(0) === '1') p = '20' + p;  // 1012345678  -> 201012345678
+    out.push(p);
+  }
+  return out.join(',');
+}
+
+function normBranches_(v) {
+  var parts = clean_(v).split(/[,\n]+/), out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var b = parts[i].trim();
+    if (b) out.push(b);
+  }
+  return out.join(',');
+}
+
+/** الإعدادات المشتركة: القيم المحفوظة، وإلا الافتراضي. مفيش أي كتابة هنا. */
+function readSettings_() {
+  var out = { whatsapp_phone: SETTINGS_DEFAULTS.whatsapp_phone, branches: SETTINGS_DEFAULTS.branches, updated_at: '' };
+  var sh = settingsSheet_(false);
+  if (sh) {
+    var last = sh.getLastRow();
+    if (last > 1) {
+      var values = sh.getRange(2, 1, last - 1, 2).getValues();
+      for (var i = 0; i < values.length; i++) {
+        var k = clean_(values[i][0]);
+        if (SETTINGS_KEYS.indexOf(k) === -1) continue;
+        var v = clean_(values[i][1]);
+        if (v) out[k] = v;
+      }
+    }
+  }
+  return out;
+}
+
+/** حفظ الإعدادات: لازم ACCESS_TOKEN مضبوط في السكريبت ومطابق لللي جاي من الجهاز. */
+function writeSettings_(b) {
+  var want = props_().getProperty('ACCESS_TOKEN');
+  if (!want) return json_({ status: 'error', error: 'token_not_configured' });
+  if (clean_(b.token) !== want) return json_({ status: 'error', error: 'unauthorized' });
+
+  var phones = normPhones_(b.whatsapp_phone);
+  var branches = normBranches_(b.branches);
+  if (!phones) return json_({ status: 'error', error: 'no_phones' });
+  if (!branches) return json_({ status: 'error', error: 'no_branches' });
+
+  var sh = settingsSheet_(true);
+  var updated = new Date().toISOString();
+  sh.getRange(1, 1, 1, 2).setValues([['setting', 'value']]);
+  sh.getRange(2, 1, 3, 2).setValues([
+    ['whatsapp_phone', phones],
+    ['branches', branches],
+    ['updated_at', updated]
+  ]);
+  return json_({ status: 'success', settings: { whatsapp_phone: phones, branches: branches, updated_at: updated } });
 }
 
 /** يقرأ الشيت مرة واحدة ويطلع الخريطة. لا يكتب أي حاجة في صف العناوين. */
@@ -293,6 +385,8 @@ function gemini_(b) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   if (!tokenOk_(p.token)) return json_({ status: 'error', error: 'unauthorized' });
+  // ?action=settings : قراءة الأرقام والفروع بس، من غير ما نقرأ سجل العملاء كله.
+  if (clean_(p.action) === 'settings') return json_({ status: 'success', settings: readSettings_() });
   var sh = sheet_();
   var recs = readAll_(sh);
   var g = grid_(sh);
@@ -301,17 +395,18 @@ function doGet(e) {
     var c = g.map[HEADERS[k]];
     if (c !== undefined) cols[HEADERS[k]] = clean_(g.head[c]) || ('#' + (c + 1));
   }
-  return json_({ status: 'success', records: recs, total_records: recs.length, columns: cols });
+  return json_({ status: 'success', records: recs, total_records: recs.length, columns: cols, settings: readSettings_() });
 }
 
 function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
-  if (action === 'version') return json_({ status: 'success', version: 3, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping'] });
+  if (action === 'version') return json_({ status: 'success', version: 4, features: ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings'] });
   if (action === 'gemini') return gemini_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
+  if (action === 'save_settings') return writeSettings_(body);
   if (action === 'delete_record') return del_(body);
   return json_({ status: 'error', error: 'unsupported_action' });
 }
