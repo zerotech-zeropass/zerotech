@@ -49,8 +49,47 @@ var SETTINGS_KEYS = ['whatsapp_phone', 'branches', 'updated_at'];
 // أسماء المستخدمين وكلمات المرور (هاش SHA-256) بتتخزن هنا عشان تغيير الباسورد يظهر على كل الأجهزة.
 var USERS_TAB = 'المستخدمين';
 var USERS_HEAD = ['username', 'password_hash', 'role', 'name', 'branch', 'must_change'];
-var BACKEND_VERSION = 6;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes', 'self_password'];
+
+// النسخة القديمة من التطبيق كانت بتقارن الباسورد على الجهاز، فكانت محتاجة الهاشات في القائمة العامة.
+// من التاريخ ده مفيش هاشات خالص لأي حد: الباسورد بيتأكد على السيرفر بس.
+var LEGACY_HASH_CUTOFF = Date.UTC(2026, 11, 21, 6, 0, 0);
+
+// بيانات الحساب اللي مسموح تطلع بره السيرفر — من غير هاش الباسورد
+function publicUser_(u) {
+  return {
+    username: clean_(u.username),
+    role: clean_(u.role) || 'sales',
+    name: clean_(u.name) || clean_(u.username),
+    branch: clean_(u.branch) || 'جميع الفروع',
+    mustChangePassword: !!u.mustChangePassword
+  };
+}
+
+function publicUsers_(list) {
+  var out = [];
+  for (var i = 0; i < (list || []).length; i++) out.push(publicUser_(list[i]));
+  return out;
+}
+
+// دخول: الباسورد بيتأكد هنا على السيرفر، ومش بيرجع أي هاش
+function login_(b) {
+  var name = clean_(b.username).toLowerCase();
+  var hash = clean_(b.password_hash);
+  if (!name || !hash) return json_({ status: 'error', error: 'unauthorized' });
+  var stored = readUsers_() || [];
+  var auth = callerAuth_(stored, name, hash);
+  if (!auth) return json_({ status: 'error', error: 'unauthorized' });
+  for (var i = 0; i < stored.length; i++) {
+    if (clean_(stored[i].username).toLowerCase() === name) {
+      return json_({ status: 'success', user: publicUser_(stored[i]) });
+    }
+  }
+  // أول تشغيل قبل ما تتعمل القائمة
+  return json_({ status: 'success', user: { username: 'admin', role: 'master', name: 'المدير العام (Master)', branch: 'جميع الفروع', mustChangePassword: false } });
+}
+
+var BACKEND_VERSION = 7;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes', 'self_password', 'server_login'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -349,6 +388,11 @@ function managerChangeError_(stored, incoming, auth) {
     var existing = storedNames[clean_(iu.username).toLowerCase()];
     if (clean_(iu.role) !== 'sales' && !existing) return 'forbidden';
     if (clean_(iu.branch) !== auth.branch && !existing) return 'forbidden';
+    // المدير ما يقدرش يرقّي سيلز لمدير ولا ينقله فرع
+    if (existing) {
+      if (clean_(iu.role) !== clean_(existing.role)) return 'forbidden';
+      if (clean_(iu.branch) !== clean_(existing.branch)) return 'forbidden';
+    }
   }
   return '';
 }
@@ -362,7 +406,12 @@ function writeUsers_(b) {
   var callerHash = clean_(b.password_hash);
   if (!callerName || !callerHash) return json_({ status: 'error', error: 'unauthorized' });
 
-  var stored = readUsers_();
+  var stored = readUsers_() || [];
+  // التطبيق بقى مش معاه هاشات، فالسطر اللي جاي من غير هاش بياخد الهاش المخزّن.
+  // حساب جديد لازم ييجي بهاش (الباسورد اللي اكتبه المدير/الماستر وقت الإضافة).
+  incoming = mergeUsers_(stored, incoming);
+  if (!incoming.length) return json_({ status: 'error', error: 'no_users' });
+
   var auth = callerAuth_(stored, callerName, callerHash);
   if (!auth) return json_({ status: 'error', error: 'unauthorized' });
   if (auth.role !== 'master') {
@@ -388,7 +437,38 @@ function writeUsers_(b) {
   sh.getRange(1, 1, 1, USERS_HEAD.length).setValues([USERS_HEAD]);
   if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, USERS_HEAD.length).clearContent();
   sh.getRange(2, 1, rows.length, USERS_HEAD.length).setValues(rows);
-  return json_({ status: 'success', users: readUsers_() });
+  return json_({ status: 'success', users: publicUsers_(readUsers_()) });
+}
+
+// دمج السطور الجاية من التطبيق مع الهاشات المخزّنة
+function mergeUsers_(stored, incoming) {
+  stored = stored || [];
+  var byName = {};
+  for (var i = 0; i < stored.length; i++) byName[clean_(stored[i].username).toLowerCase()] = stored[i];
+  var out = [];
+  for (var j = 0; j < incoming.length; j++) {
+    var u = incoming[j];
+    var key = clean_(u.username).toLowerCase();
+    if (!key) continue;
+    var prev = byName[key] || null;
+    var hash = clean_(u.passwordHash) || (prev ? clean_(prev.passwordHash) : '');
+    if (!hash) continue; // حساب جديد من غير باسورد = مرفوض
+    var mcp;
+    if (u.mustChangePassword === undefined || u.mustChangePassword === null) {
+      mcp = prev ? !!prev.mustChangePassword : false;
+    } else {
+      mcp = (u.mustChangePassword === true) || clean_(u.mustChangePassword) === '1' || clean_(u.mustChangePassword) === 'true';
+    }
+    out.push({
+      username: clean_(u.username),
+      passwordHash: hash,
+      role: clean_(u.role) || (prev ? clean_(prev.role) : 'sales'),
+      name: clean_(u.name) || (prev ? clean_(prev.name) : clean_(u.username)),
+      branch: clean_(u.branch) || (prev ? clean_(prev.branch) : 'جميع الفروع'),
+      mustChangePassword: mcp
+    });
+  }
+  return out;
 }
 
 /** يقرأ الشيت مرة واحدة ويطلع الخريطة. لا يكتب أي حاجة في صف العناوين. */
@@ -549,8 +629,13 @@ function doGet(e) {
   var p = (e && e.parameter) || {};
   // رقم نسخة السكربت المنشورة: بيتقرأ من غير مفتاح عشان نعرف إذا كان الـ Deploy الجديد طلع ولا لسه
   if (clean_(p.action) === 'version') return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES });
-  // قائمة المستخدمين عامة: التطبيق محتاجها قبل الدخول. فيها هاشات بس، مفيش كلمات مرور.
-  if (clean_(p.action) === 'users') return json_({ status: 'success', users: readUsers_() });
+  // قائمة المستخدمين عامة (أسماء وأدوار وفروع بس): التطبيق محتاجها قبل الدخول.
+  // مفيش هاشات هنا. النسخة القديمة من التطبيق بتاخد هاشات لحد التاريخ المحدد وبعدها بتتقفل لوحدها.
+  if (clean_(p.action) === 'users') {
+    var list = readUsers_() || [];
+    var legacy = clean_(p.v) !== '7' && Date.now() < LEGACY_HASH_CUTOFF;
+    return json_({ status: 'success', users: legacy ? list : publicUsers_(list), server_login: true });
+  }
   // الأرقام والفروع عامة كمان: كل جهاز لازم يشوفها من السيرفر حتى لو مفيهوش مفتاح.
   // سجل العملاء نفسه لسه محتاج المفتاح.
   if (clean_(p.action) === 'settings') return json_({ status: 'success', settings: readSettings_() });
@@ -575,6 +660,7 @@ function doPost(e) {
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
   if (action === 'save_settings') return writeSettings_(body);
+  if (action === 'login') return login_(body);
   if (action === 'save_users') return writeUsers_(body);
   if (action === 'delete_record') return del_(body);
   return json_({ status: 'error', error: 'unsupported_action' });
