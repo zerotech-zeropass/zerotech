@@ -1486,6 +1486,9 @@
 
         function applyUserPermissions() {
             const role = currentUser.role; // 'sales', 'manager', 'master'
+            // زرار الحسابات للماستر بس — نقفله الأول لكل الأدوار وبعدين نفتحه في فرع الماستر
+            const btnPwInit = document.getElementById('btnPasswords');
+            if (btnPwInit) btnPwInit.classList.add('hidden');
             loadSharedSettings(); // الأرقام والفروع المشتركة (بعد الدخول)
             const roleBadge = document.getElementById('roleBadgeHeader');
             const headerUser = document.getElementById('headerUserName');
