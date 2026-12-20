@@ -669,7 +669,7 @@
                 <button onclick="closeSettingsModal()" class="px-5 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700 transition">
                     إلغاء
                 </button>
-                <button onclick="saveSettings()" class="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-lg">
+                <button id="btnSaveSettings" onclick="saveSettings()" class="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-lg">
                     حفظ الإعدادات
                 </button>
             </div>
@@ -887,6 +887,8 @@
         // القيم دي مشتركة بين كل الأجهزة: مصدرها الخادم (Apps Script — تبويب «الإعدادات» في نفس الشيت)،
         // والجهاز بيحتفظ بآخر قراءة عشان يشتغل أوفلاين. الحفظ محتاج ACCESS_TOKEN.
         // ==========================================
+        let lastSettingsReadOk = false;
+
         function getSharedSettings() {
             try {
                 const cached = JSON.parse(localStorage.getItem(SHARED_SETTINGS_KEY) || 'null');
@@ -987,14 +989,17 @@
                 if (data && data.status === 'success' && data.settings) {
                     applySharedSettings(data.settings, 'server');
                     setSettingsNote('server');
+                    lastSettingsReadOk = true;
                     maybeOfferSettingsUpload(data.settings);
                     return data.settings;
                 }
                 // مفيش قراءة من الخادم: نقول للمستخدم إن اللي شايفه مش من السيرفر.
+                lastSettingsReadOk = false;
                 setSettingsNote(localStorage.getItem(SHARED_SETTINGS_KEY) ? 'cache' : 'defaults');
                 return null;
             } catch (e) {
                 // أوفلاين أو رد غير مفهوم: نكمل بآخر قراءة محفوظة، بس بنوضّح ده على الشاشة.
+                lastSettingsReadOk = false;
                 setSettingsNote(localStorage.getItem(SHARED_SETTINGS_KEY) ? 'cache' : 'defaults');
                 return null;
             }
@@ -1600,16 +1605,36 @@
             if (previous && branches.indexOf(previous) > -1) selector.value = previous;
         }
 
+        function setSettingsSaving(on) {
+            const btn = document.getElementById('btnSaveSettings');
+            if (!btn) return;
+            btn.disabled = !on;
+            btn.classList.toggle('opacity-50', !on);
+            btn.textContent = on ? 'حفظ الإعدادات' : '⏳ بقرأ الأرقام من الخادم...';
+        }
+
         async function openSettingsModal() {
             document.getElementById('settingAccessToken').value = localStorage.getItem('sheet_access_token') || '';
             document.getElementById('settingApiKey').value = localStorage.getItem('gemini_api_key') || '';
             document.getElementById('settingWebhookUrl').value = localStorage.getItem('google_webhook_url') || '';
+            // نعرض آخر قيمة معروفة فوراً (مفيش خانات فاضية)، وبعدين نستبدلها بقيمة الخادم.
+            const known = getSharedSettings();
+            document.getElementById('settingWhatsappPhone').value = known.whatsapp_phone;
+            document.getElementById('settingBranches').value = known.branches;
             document.getElementById('settingsModal').classList.remove('hidden');
-            // الأرقام والفروع: نقرأ من الخادم الأول، وبعدين نعرض اللي عليه — مش نسخة الجهاز القديمة.
+            // زرار الحفظ مقفول لحد ما القراءة تخلص، عشان مفيش حد يحفظ نسخة قديمة فوق الجديدة.
+            setSettingsSaving(false);
             await loadSharedSettings();
-            const shared = getSharedSettings();
-            document.getElementById('settingWhatsappPhone').value = shared.whatsapp_phone;
-            document.getElementById('settingBranches').value = shared.branches;
+            const fresh = getSharedSettings();
+            document.getElementById('settingWhatsappPhone').value = fresh.whatsapp_phone;
+            document.getElementById('settingBranches').value = fresh.branches;
+            const stamp = document.getElementById('sharedSettingsStamp');
+            if (stamp) {
+                stamp.textContent = lastSettingsReadOk
+                    ? '✅ الأرقام والفروع الحالية جاية من الخادم، ومشتركة على كل الأجهزة.'
+                    : '⚠️ مفيش قراءة من الخادم دلوقتي — اللي في الخانات دي نسخة محفوظة على الجهاز، وممكن تكون قديمة.';
+            }
+            setSettingsSaving(true);
         }
 
         function closeSettingsModal() {
