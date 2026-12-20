@@ -196,6 +196,7 @@
                 <div>
                     <h4 class="text-xs font-bold text-emerald-300">أرقام واتساب استلام إشعارات الماك (إدارة الشركة والدعم الفني):</h4>
                     <p class="text-sm font-mono font-bold text-white mt-0.5" id="masterWhatsappDisplay">لم يتم تعيين أرقام بعد</p>
+                    <p class="text-[11px] text-amber-300 mt-1 hidden" id="settingsSyncNote"></p>
                 </div>
             </div>
             <button onclick="openWhatsappConfigModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow flex items-center gap-1.5">
@@ -486,6 +487,18 @@
                     <button id="btnExportCsv" onclick="exportToCsv()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-400 transition flex items-center gap-1.5">
                         <span>📥 تصدير Excel</span>
                     </button>
+                </div>
+            </div>
+
+            <!-- Read status: why the table can be empty (no token, rejected token, offline) -->
+            <div id="readErrorBanner" class="hidden mb-3 p-3 rounded-2xl border border-red-500/40 bg-red-950/30 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="text-lg">⚠️</span>
+                    <p class="text-xs text-red-200" id="readErrorText"></p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openSettingsModal()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold transition">⚙️ الإعدادات</button>
+                    <button onclick="refreshLiveFeed(true)" class="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold transition">إعادة المحاولة</button>
                 </div>
             </div>
 
@@ -918,19 +931,67 @@
             return true;
         }
 
+        // ==========================================
+        // READ STATUS: never let a failed backend read look like "no data"
+        // ==========================================
+        function showReadError(kind) {
+            const box = document.getElementById('readErrorBanner');
+            const txt = document.getElementById('readErrorText');
+            if (!box || !txt) return;
+            const messages = {
+                no_webhook: 'مفيش رابط خادم متظبط على هذا الجهاز، فمفيش قراءة للسجل. افتح الإعدادات واكتب رابط الـ Webhook.',
+                no_token: 'الجهاز ده مفيهوش مفتاح وصول للسجل، فالخادم مش بيرجع أي معاملات. افتح الإعدادات واكتب «مفتاح الوصول للسجل (ACCESS_TOKEN)» — نفس القيمة المحفوظة في Apps Script.',
+                bad_token: 'الخادم رفض مفتاح الوصول، فمفيش قراءة للسجل. اتأكد إن المفتاح على الجهاز ده هو نفسه ACCESS_TOKEN في Apps Script.',
+                offline: 'مفيش اتصال بالخادم دلوقتي، فالسجل مش متحدّث. جرّب تاني لما الشبكة ترجع.',
+                bad_response: 'الخادم رد برد غير متوقع، فالسجل مش متحمّل. جرّب «إعادة المحاولة»، ولو استمر راجع رابط الـ Webhook في الإعدادات.'
+            };
+            txt.textContent = messages[kind] || messages.bad_response;
+            box.classList.remove('hidden');
+            box.dataset.kind = kind;
+        }
+
+        function clearReadError() {
+            const box = document.getElementById('readErrorBanner');
+            if (box) { box.classList.add('hidden'); box.dataset.kind = ''; }
+        }
+
+        function readErrorActive() {
+            const box = document.getElementById('readErrorBanner');
+            return !!(box && !box.classList.contains('hidden'));
+        }
+
+        // الأرقام المعروضة بقت من الخادم ولا لسه نسخة قديمة/افتراضية؟
+        function setSettingsNote(kind) {
+            const note = document.getElementById('settingsSyncNote');
+            if (!note) return;
+            if (kind === 'server') {
+                note.classList.add('hidden');
+                note.textContent = '';
+                return;
+            }
+            note.textContent = kind === 'defaults'
+                ? '⚠️ الأرقام دي هي الافتراضية في التطبيق — مفيش قراءة من الخادم على الجهاز ده.'
+                : '⚠️ الأرقام دي آخر نسخة محفوظة على الجهاز — مفيش قراءة من الخادم دلوقتي.';
+            note.classList.remove('hidden');
+        }
+
         async function loadSharedSettings() {
-            if (!webhookUrl()) return null;
+            if (!webhookUrl()) { setSettingsNote(localStorage.getItem(SHARED_SETTINGS_KEY) ? 'cache' : 'defaults'); return null; }
             try {
                 const res = await fetch(backendUrl({ action: 'settings', t: Date.now() }));
                 const data = await res.json();
                 if (data && data.status === 'success' && data.settings) {
                     applySharedSettings(data.settings, 'server');
+                    setSettingsNote('server');
                     maybeOfferSettingsUpload(data.settings);
                     return data.settings;
                 }
+                // مفيش قراءة من الخادم: نقول للمستخدم إن اللي شايفه مش من السيرفر.
+                setSettingsNote(localStorage.getItem(SHARED_SETTINGS_KEY) ? 'cache' : 'defaults');
                 return null;
             } catch (e) {
-                // أوفلاين: نكمل بآخر قراءة محفوظة على الجهاز، من غير ما نلمس الأرقام.
+                // أوفلاين أو رد غير مفهوم: نكمل بآخر قراءة محفوظة، بس بنوضّح ده على الشاشة.
+                setSettingsNote(localStorage.getItem(SHARED_SETTINGS_KEY) ? 'cache' : 'defaults');
                 return null;
             }
         }
@@ -2224,6 +2285,17 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             if (!webhookUrl()) {
                 // مفيش خادم متظبط: نعرض بس اللي في الـ outbox، مش نسخة قديمة محفوظة على الجهاز.
                 globalRecords = [];
+                showReadError('no_webhook');
+                renderFilteredTable(globalRecords);
+                onRecordsUpdated();
+                renderOutboxBanner();
+                return;
+            }
+
+            if (!accessToken()) {
+                // الجهاز ده مفيهوش مفتاح: الخادم مش هيرجع حاجة، فنقول السبب بدل جدول فاضي.
+                globalRecords = [];
+                showReadError('no_token');
                 renderFilteredTable(globalRecords);
                 onRecordsUpdated();
                 renderOutboxBanner();
@@ -2236,6 +2308,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                     // الخادم هو مصدر الحقيقة الوحيد: أي سجل اتحذف من الشيت بيختفي من هنا فوراً،
                     // ومفيش أي سجل محفوظ على الجهاز بيرجع يظهر تاني.
                     globalRecords = data.records;
+                    clearReadError();
                     localStorage.setItem('records_synced_at', String(Date.now()));
                     renderFilteredTable(globalRecords);
                     onRecordsUpdated();
@@ -2258,8 +2331,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                             confirmButtonText: 'حسناً'
                         });
                     }
-                    // مفتاح غلط أو مش متسجل: ما نعرضش أي سجل قديم، الجدول يفضل فاضي.
+                    // مفتاح غلط أو مش متسجل: ما نعرضش أي سجل قديم، والسبب يظهر على الشاشة.
                     globalRecords = [];
+                    showReadError('bad_token');
                     renderFilteredTable(globalRecords);
                     onRecordsUpdated();
                 }
@@ -2267,6 +2341,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 console.warn('Live feed warning:', e);
                 // أوفلاين: مفيش قراءة جديدة، والجدول بيفضل على آخر قراءة من الخادم في نفس الجلسة.
                 // مفيش رجوع لأي نسخة محفوظة على الجهاز.
+                showReadError(navigator.onLine === false ? 'offline' : 'bad_response');
             }
             renderOutboxBanner();
         }
@@ -2297,7 +2372,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         function renderTable(records) {
             const tbody = document.getElementById('recordsTableBody');
             if (!records || records.length === 0) {
-                let emptyMsg = 'لا توجد معاملات مسجلة حتى الآن في النظام.';
+                let emptyMsg = readErrorActive()
+                    ? 'السجل مش متحمّل — السبب مكتوب في الرسالة فوق. اضغط «إعادة المحاولة» أو افتح الإعدادات.'
+                    : 'لا توجد معاملات مسجلة حتى الآن في النظام.';
                 if (currentUser && (currentUser.role === 'sales' || currentUser.role === 'manager') && globalRecords.length > 0) {
                     emptyMsg = `لا توجد معاملات مسجلة لـ (${currentUser.branch}) حتى الآن. (يوجد ${globalRecords.length} معاملة مسجلة في فروع أخرى تظهر لحساب المدير العام Master).`;
                 }
