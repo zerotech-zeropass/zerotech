@@ -7,6 +7,13 @@
  *   GEMINI_API_KEY = مفتاح Gemini الجديد (تشغيل القراءة بالذكاء الاصطناعي)
  *   ACCESS_TOKEN   = أي كلمة سر طويلة تختارها (إغلاق قراءة السجل على أي شخص)
  *
+ * v8 — scoped reads + serial in the duplicate check.
+ * `login` now also returns a signed `session` token (30 days). A read that carries a valid session
+ * gets back only the rows that account is allowed to see: master = every branch, manager = his own
+ * branch, sales = only the transactions he recorded himself (employee_name = his account name).
+ * A read without a valid session is refused, so the branch filter is no longer something the page
+ * can skip. `check` now looks at the serial number as well as the MAC and the national ID.
+ *
  * v5 — writes are open to the app, reads stay gated.
  * `save`, `delete_record` and `save_settings` no longer need the ACCESS_TOKEN: any signed-in
  * member of the app can record a transaction, delete one, or change the shared numbers, and it
@@ -88,15 +95,88 @@ function login_(b) {
   if (!auth) return json_({ status: 'error', error: 'unauthorized' });
   for (var i = 0; i < stored.length; i++) {
     if (clean_(stored[i].username).toLowerCase() === name) {
-      return json_({ status: 'success', user: publicUser_(stored[i]) });
+      return json_({ status: 'success', user: publicUser_(stored[i]), session: issueSession_(stored[i]) });
     }
   }
   // أول تشغيل قبل ما تتعمل القائمة
-  return json_({ status: 'success', user: { username: 'admin', role: 'master', name: 'المدير العام (Master)', branch: 'جميع الفروع', mustChangePassword: false } });
+  return json_({ status: 'success', user: { username: 'admin', role: 'master', name: 'المدير العام (Master)', branch: 'جميع الفروع', mustChangePassword: false },
+                 session: issueSession_({ username: 'admin', role: 'master', branch: 'جميع الفروع' }) });
 }
 
-var BACKEND_VERSION = 7;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes', 'self_password', 'server_login'];
+// ===== جلسات القراءة =====
+// التوكن موقّع بمفتاح السكربت، فمفيش حد يقدر يزوّر جلسة باسم حد تاني. الجلسة بتفضل 30 يوم.
+var SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+
+function sessionSecret_() {
+  var p = props_();
+  var s = p.getProperty('SESSION_SECRET');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('SESSION_SECRET', s); }
+  return s;
+}
+
+function b64enc_(s) { return Utilities.base64EncodeWebSafe(s).replace(/=+$/, ''); }
+function b64dec_(s) {
+  var pad = (4 - (s.length % 4)) % 4;
+  var full = s + new Array(pad + 1).join('=');
+  return Utilities.newBlob(Utilities.base64DecodeWebSafe(full)).getDataAsString();
+}
+function hmacHex_(s) {
+  var raw = Utilities.computeHmacSha256Signature(s, sessionSecret_());
+  var out = '';
+  for (var i = 0; i < raw.length; i++) {
+    var v = raw[i] < 0 ? raw[i] + 256 : raw[i];
+    out += (v < 16 ? '0' : '') + v.toString(16);
+  }
+  return out;
+}
+
+function issueSession_(user) {
+  var payload = { u: clean_(user.username), e: Date.now() + SESSION_TTL_MS };
+  var body = b64enc_(JSON.stringify(payload));
+  return body + '.' + hmacHex_(body);
+}
+
+/** صاحب الجلسة من قائمة المستخدمين الحالية (الدور والفرع بيتقرأوا وقت كل طلب). */
+function readSession_(token) {
+  var t = clean_(token);
+  if (!t) return null;
+  var parts = t.split('.');
+  if (parts.length !== 2) return null;
+  if (hmacHex_(parts[0]) !== parts[1]) return null;
+  var payload;
+  try { payload = JSON.parse(b64dec_(parts[0])); } catch (e) { return null; }
+  if (!payload || !payload.u || !payload.e || Number(payload.e) < Date.now()) return null;
+  var stored = readUsers_() || [];
+  for (var i = 0; i < stored.length; i++) {
+    if (clean_(stored[i].username).toLowerCase() === clean_(payload.u).toLowerCase()) return stored[i];
+  }
+  if (!stored.length && clean_(payload.u).toLowerCase() === 'admin') {
+    return { username: 'admin', role: 'master', name: 'المدير العام (Master)', branch: 'جميع الفروع' };
+  }
+  return null;
+}
+
+function sameText_(a, b) {
+  var x = clean_(a).replace(/\s+/g, ' ').toLowerCase();
+  var y = clean_(b).replace(/\s+/g, ' ').toLowerCase();
+  return !!x && x === y;
+}
+
+/** السطور اللي الحساب ده مسموح يقراها: ماستر = الكل، مدير = فرعه، سيلز = اللي سجله بنفسه. */
+function visibleRows_(recs, user) {
+  var role = clean_(user && user.role) || 'sales';
+  if (role === 'master') return recs;
+  var branch = clean_(user && user.branch);
+  if (role === 'manager') {
+    return recs.filter(function (r) { return clean_(r.branch_name) === branch; });
+  }
+  return recs.filter(function (r) {
+    return sameText_(r.employee_name, user && user.name) || sameText_(r.employee_name, user && user.username);
+  });
+}
+
+var BACKEND_VERSION = 8;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -508,6 +588,7 @@ function readAll_(sh) {
       o[key] = (v === null || v === undefined) ? '' : v;
     }
     o.id = Number(o.id) || (i + 2);
+    o.created_at_iso = (o.created_at instanceof Date) ? o.created_at.toISOString() : '';
     o.created_at = (o.created_at instanceof Date) ? o.created_at.toString() : clean_(o.created_at);
     if (o.device_time instanceof Date) o.device_time = o.device_time.toString();
     out.push(o);
@@ -515,28 +596,42 @@ function readAll_(sh) {
   return out.reverse();  // الأحدث أولاً
 }
 
+function normSerial_(v) {
+  var s = clean_(v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  return s.length >= 4 ? s : '';   // سيريال قصير أو فاضي ما يدخلش في المقارنة
+}
+
 function check_(b) {
   var nid = clean_(b.national_id);
   var mac = clean_(b.mac_address).toUpperCase();
+  var sn = normSerial_(b.serial_number);
   var recs = readAll_(sheet_());
   var byMac = mac ? recs.filter(function (r) { return clean_(r.mac_address).toUpperCase() === mac; }) : [];
-  var other = byMac.filter(function (r) { return clean_(r.national_id) && clean_(r.national_id) !== nid; })[0];
+  var bySerial = sn ? recs.filter(function (r) { return normSerial_(r.serial_number) === sn; }) : [];
+  var different = function (r) { return clean_(r.national_id) && clean_(r.national_id) !== nid; };
+  var sameCustomer = function (r) { return nid && clean_(r.national_id) === nid; };
+
+  // نفس الجهاز (بالماك أو بالسيريال) مسجل لشخص تاني = خطر
+  var other = byMac.filter(different)[0] || bySerial.filter(different)[0];
   if (other) {
+    var keyName = byMac.indexOf(other) > -1 ? ('الماك: ' + mac) : ('السيريال: ' + clean_(other.serial_number));
     return { status: 'security_alert', alert_type: 'danger',
       badge: '🚨 تحذير أمني خطير (جهاز مسجل لشخص آخر)',
       title: '🚨 تنبيه أمني عالي الخطورة: احتمال جهاز مسروق أو محاولة فك غير مصرحة!',
-      message: 'هذا الجهاز (الماك: ' + mac + ') مسجل سابقاً في المنظومة لشخص مختلف تماماً: (' +
+      message: 'هذا الجهاز (' + keyName + ') مسجل سابقاً في المنظومة لشخص مختلف تماماً: (' +
         clean_(other.customer_name) + ' - رقم قومي: ' + clean_(other.national_id) + ') في ' +
         clean_(other.branch_name) + ' بتاريخ ' + other.created_at + '. يرجى مراجعة الإدارة قبل فتح الباسورد!' };
   }
-  var same = nid ? byMac.filter(function (r) { return clean_(r.national_id) === nid; })[0] : null;
+  // نفس العميل + نفس الجهاز = تكرار كامل
+  var same = byMac.filter(sameCustomer)[0] || bySerial.filter(sameCustomer)[0];
   if (same) {
+    var dupBy = byMac.indexOf(same) > -1 ? 'نفس الماك' : 'نفس السيريال';
     return { status: 'full_duplicate', alert_type: 'warning',
       badge: '⚠️ تكرار كامل (معاملة مكررة)',
       title: 'تنبيه: هذا العميل مسجل مع هذا الجهاز مسبقاً!',
-      message: 'العميل سجل نفس الجهاز سابقاً في ' + clean_(same.branch_name) + ' بتاريخ ' + same.created_at + '.' };
+      message: 'العميل سجل نفس الجهاز (' + dupBy + ') سابقاً في ' + clean_(same.branch_name) + ' بتاريخ ' + same.created_at + '.' };
   }
-  var byNid = nid ? recs.filter(function (r) { return clean_(r.national_id) === nid; }) : [];
+  var byNid = nid ? recs.filter(sameCustomer) : [];
   if (byNid.length) {
     return { status: 'same_customer_new_device', alert_type: 'info',
       badge: 'ℹ️ عميل حالي (جهاز جديد)',
@@ -646,16 +741,22 @@ function doGet(e) {
   // الأرقام والفروع عامة كمان: كل جهاز لازم يشوفها من السيرفر حتى لو مفيهوش مفتاح.
   // سجل العملاء نفسه لسه محتاج المفتاح.
   if (clean_(p.action) === 'settings') return json_({ status: 'success', settings: readSettings_() });
-  if (!tokenOk_(p.token)) return json_({ status: 'error', error: 'unauthorized' });
+  // قراءة السجل: محتاجة جلسة صحيحة + مفتاح الوصول. السيرفر بيرجع السطور المسموح بيها للحساب ده بس،
+  // فالفلتر مش حاجة في الصفحة يقدر أي حد يتخطاها.
+  var sess = readSession_(p.session);
+  if (!sess) return json_({ status: 'error', error: 'unauthorized', reason: 'need_session' });
+  if (!tokenOk_(p.token)) return json_({ status: 'error', error: 'unauthorized', reason: 'bad_token' });
   var sh = sheet_();
-  var recs = readAll_(sh);
+  var recs = visibleRows_(readAll_(sh), sess);
   var g = grid_(sh);
   var cols = {};
   for (var k = 0; k < HEADERS.length; k++) {
     var c = g.map[HEADERS[k]];
     if (c !== undefined) cols[HEADERS[k]] = clean_(g.head[c]) || ('#' + (c + 1));
   }
-  return json_({ status: 'success', records: recs, total_records: recs.length, columns: cols, settings: readSettings_() });
+  return json_({ status: 'success', records: recs, total_records: recs.length, columns: cols, settings: readSettings_(),
+                 version: BACKEND_VERSION,
+                 scope: { role: clean_(sess.role) || 'sales', branch: clean_(sess.branch), name: clean_(sess.name), username: clean_(sess.username) } });
 }
 
 function doPost(e) {
