@@ -2942,8 +2942,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             const v = recordsView();
             const cards = document.getElementById('recordsCards');
             const wrap = document.getElementById('recordsTableWrap');
-            if (cards) cards.style.display = (v === 'cards') ? '' : 'none';
-            if (wrap) wrap.style.display = (v === 'table') ? '' : 'none';
+            // لازم قيمة صريحة: الفاضي بيرجّع كلاس hidden اللي على العنصر، فالجدول كان بيفضل مخفي.
+            if (cards) cards.style.display = (v === 'cards') ? 'grid' : 'none';
+            if (wrap) wrap.style.display = (v === 'table') ? 'block' : 'none';
             const bc = document.getElementById('viewBtnCards');
             const bt = document.getElementById('viewBtnTable');
             const on = 'px-3 py-1 rounded-lg text-xs font-bold transition bg-indigo-600 text-white';
