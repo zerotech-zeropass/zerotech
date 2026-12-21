@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ZeroPass AI | منظومة زيروتك الذكية لفك كلمات المرور والتحقق الأمني</title>
+    <title>ZeroPass | منظومة زيروتك الذكية لفك كلمات المرور والتحقق الأمني</title>
     <!-- Installable app (PWA) -->
     <link rel="manifest" href="./manifest.webmanifest">
     <meta name="theme-color" content="#0f172a">
@@ -2738,7 +2738,7 @@
             const phoneList = rawPhones.split(',').map(p => formatWhatsappNumber(p)).filter(Boolean);
             
             const waText = 
-`⚡ *طلب فك باسورد جهاز DVR جديد - ZeroPass AI*
+`⚡ *طلب فك باسورد جهاز DVR جديد - ZeroPass*
 🏢 *الفرع:* ${record.branch_name}
 👤 *السيلز:* ${record.employee_name}
 ━━━━━━━━━━━━━
@@ -2942,7 +2942,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 const st = String(r.security_status || 'سليم');
                 const note = r.duplicate_confirm_note ? '<div><span class="text-slate-500">ملاحظات:</span> ' + esc(r.duplicate_confirm_note) + '</div>' : '';
                 const del = (currentUser && currentUser.role === 'master' && !r._pending)
-                    ? '<button onclick="confirmDeleteRecord(&quot;' + id + '&quot;)" class="mt-2 w-full min-h-[44px] rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-bold">🗑️ حذف المعاملة</button>'
+                    ? '<button onclick="confirmDeleteRecord(&quot;' + id + '&quot;,&quot;' + esc(String(r.mac_address || '')) + '&quot;)" class="mt-2 w-full min-h-[44px] rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-bold">🗑️ حذف المعاملة</button>'
                     : '';
                 return '<div class="rounded-2xl bg-slate-900/60 border border-slate-700/60 overflow-hidden" data-card="' + id + '">' +
                     '<button type="button" onclick="toggleRecordCard(&quot;' + id + '&quot;)" class="w-full text-right p-3.5 flex items-start gap-3 active:bg-slate-800/60">' +
@@ -3019,7 +3019,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                         <td class="p-3.5 font-mono text-[11px] text-slate-500">${r.created_at || '-'}</td>
                         <td class="p-3.5 text-center">
                             ${currentUser && currentUser.role === 'master' && !r._pending ? `
-                                <button onclick="confirmDeleteRecord('${r.id}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white text-xs font-bold transition border border-red-500/30 shadow-sm" title="حذف المعاملة">
+                                <button onclick="confirmDeleteRecord('${r.id}','${String(r.mac_address || '').replace(/'/g, '')}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white text-xs font-bold transition border border-red-500/30 shadow-sm" title="حذف المعاملة">
                                     <span>🗑️ حذف</span>
                                 </button>
                             ` : `<span class="text-slate-600 text-xs">-</span>`}
@@ -3033,14 +3033,39 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         // ==========================================
         // MASTER RECORD DELETION
         // ==========================================
-        async function confirmDeleteRecord(recordId) {
+        // بندوّر على المعاملة بالرقم + الماك بتاع السطر اللي اتضغط عليه.
+        // الرقم لوحده مش كفاية: عنده معاملتين بنفس الرقم في فرعين مختلفين.
+        function findRecordForDelete(recordId, recordMac) {
+            const id = String(recordId);
+            const mac = String(recordMac || '').trim().toUpperCase();
+            const same = (globalRecords || []).filter(x => String(x.id) === id);
+            if (mac) {
+                const hit = same.find(x => String(x.mac_address || '').trim().toUpperCase() === mac);
+                if (hit) return { rec: hit, count: same.length, ambiguous: false };
+            }
+            if (same.length > 1) return { rec: null, count: same.length, ambiguous: true };
+            return { rec: same[0] || null, count: same.length, ambiguous: false };
+        }
+
+        async function confirmDeleteRecord(recordId, recordMac) {
             if (!currentUser || currentUser.role !== 'master') {
                 Swal.fire({ icon: 'error', title: 'غير مصرح', text: 'صلاحية حذف المعاملات مقتصرة حصرياً على المدير العام (Master).' });
                 return;
             }
 
-            const rec = globalRecords.find(x => String(x.id) === String(recordId));
-            const details = rec ? `العميل: ${rec.customer_name} | الماك: ${rec.mac_address} | الفرع: ${rec.branch_name}` : '';
+            const found = findRecordForDelete(recordId, recordMac);
+            if (!found.rec) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'مش قادر أحدد المعاملة',
+                    text: found.ambiguous
+                        ? 'في أكتر من معاملة بنفس الرقم (' + recordId + ') ومفيش ماك يميّزها، فمش هحذف حاجة عشان محذفش السجل الغلط.'
+                        : 'المعاملة رقم ' + recordId + ' مش موجودة في السجل الحالي.'
+                });
+                return;
+            }
+            const rec = found.rec;
+            const details = `العميل: ${rec.customer_name || '-'} | الماك: ${rec.mac_address || '-'} | الفرع: ${rec.branch_name || '-'}`;
 
             const result = await Swal.fire({
                 icon: 'warning',
@@ -3070,7 +3095,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
 
             if (webhookUrl()) {
                 try {
-                    const data = await sheetPost({ action: 'delete_record', id: recordId, mac_address: rec ? rec.mac_address : '' });
+                    const data = await sheetPost({ action: 'delete_record', id: recordId, mac_address: rec.mac_address || '' });
                     if (data && data.status === 'success') {
                         cloudDeleted = true;
                     }
@@ -3080,7 +3105,12 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             }
 
             // Remove from local memory; the next server read confirms it is gone everywhere.
-            globalRecords = globalRecords.filter(r => String(r.id) !== String(recordId));
+            const delMac = String(rec.mac_address || '').trim().toUpperCase();
+            globalRecords = globalRecords.filter(function (r) {
+                if (String(r.id) !== String(recordId)) return true;
+                if (!delMac) return false;
+                return String(r.mac_address || '').trim().toUpperCase() !== delMac;
+            });
             renderFilteredTable(globalRecords);
 
             Swal.fire({
