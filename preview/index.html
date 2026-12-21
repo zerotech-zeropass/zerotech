@@ -489,7 +489,7 @@
                         <span>🔄 تحديث</span>
                     </button>
                     <!-- Export button: Hidden for Sales, visible for Manager & Master -->
-                    <button id="btnExportCsv" onclick="exportToCsv()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-400 transition flex items-center gap-1.5">
+                    <button id="btnExportCsv" onclick="exportRecordsXlsx()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-400 transition flex items-center gap-1.5">
                         <span>📥 تصدير Excel</span>
                     </button>
                     <!-- Monthly report: Hidden for Sales, visible for Manager & Master -->
@@ -3415,23 +3415,34 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             return s;
         }
 
-        function sheetXml(rows) {
+        function sheetXml(rows, opts) {
+            opts = opts || {};
             let body = '';
             (rows || []).forEach(function (row, ri) {
-                const cells = (row || []).map(function (val, ci) {
+                const cells = (row || []).map(function (cell, ci) {
                     const ref = colName(ci + 1) + (ri + 1);
+                    let val = cell, style = 0;
+                    if (cell && typeof cell === 'object') { val = cell.v; style = cell.s || 0; }
                     if (val === null || val === undefined || val === '') return '';
-                    if (typeof val === 'number' && isFinite(val)) return '<c r="' + ref + '"><v>' + val + '</v></c>';
-                    return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(val) + '</t></is></c>';
+                    const sAttr = style ? ' s="' + style + '"' : '';
+                    if (typeof val === 'number' && isFinite(val)) return '<c r="' + ref + '"' + sAttr + '><v>' + val + '</v></c>';
+                    return '<c r="' + ref + '"' + sAttr + ' t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(val) + '</t></is></c>';
                 }).join('');
                 body += '<row r="' + (ri + 1) + '">' + cells + '</row>';
             });
+            const pane = opts.freezeRow
+                ? '<pane ySplit="' + opts.freezeRow + '" topLeftCell="A' + (opts.freezeRow + 1) + '" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A' + (opts.freezeRow + 1) + '" sqref="A' + (opts.freezeRow + 1) + '"/>'
+                : '';
+            const cols = (opts.colWidths && opts.colWidths.length)
+                ? '<cols>' + opts.colWidths.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>'
+                : '<cols><col min="1" max="14" width="20" customWidth="1"/></cols>';
+            const af = opts.autoFilter ? '<autoFilter ref="' + opts.autoFilter + '"/>' : '';
             return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
                 '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-                '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>' +
+                '<sheetViews><sheetView rightToLeft="1" workbookViewId="0">' + pane + '</sheetView></sheetViews>' +
                 '<sheetFormatPr defaultRowHeight="16"/>' +
-                '<cols><col min="1" max="14" width="20" customWidth="1"/></cols>' +
-                '<sheetData>' + body + '</sheetData></worksheet>';
+                cols +
+                '<sheetData>' + body + '</sheetData>' + af + '</worksheet>';
         }
 
         function xlsxBytes(sheets) {
@@ -3474,15 +3485,26 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             files.push({ name: 'xl/styles.xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
                 '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
                 '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
-                '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+                '<fills count="5"><fill><patternFill patternType="none"/></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FFD1FAE5"/><bgColor indexed="64"/></patternFill></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FFFEF3C7"/><bgColor indexed="64"/></patternFill></fill>' +
+                '<fill><patternFill patternType="solid"><fgColor rgb="FFFEE2E2"/><bgColor indexed="64"/></patternFill></fill></fills>' +
                 '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
                 '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-                '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="1" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+                '<cellXfs count="6">' +
+                '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+                '<xf numFmtId="0" fontId="1" fillId="1" borderId="0" xfId="0" applyFont="1" applyFill="1"/>' +
+                '<xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>' +
+                '<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/>' +
+                '<xf numFmtId="0" fontId="0" fillId="3" borderId="0" xfId="0" applyFill="1"/>' +
+                '<xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/>' +
+                '</cellXfs>' +
                 '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
                 '</styleSheet>') });
 
             list.forEach(function (s, i) {
-                files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: enc.encode(sheetXml(s.rows)) });
+                files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: enc.encode(sheetXml(s.rows, s)) });
             });
 
             return zipStore(files);
@@ -3819,6 +3841,91 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             a.href = url;
             a.download = `سجلات_${currentUser.branch.replace(/\s+/g, '_')}_${new Date().toISOString().slice(0,10)}.csv`;
             a.click();
+        }
+
+        // ==========================================
+        // EXCEL EXPORT (xlsx) — قيم بس، من غير معادلات.
+        // ورقة «المعاملات»: صف عنوان ثابت + فلتر، والرقم القومي والماك والسيريال كنص،
+        // وحالة المعاملة ملونة زي كارت السجل. وورقة «ملخص»: إجمالي لكل فرع ولكل موظف ولكل موديل.
+        // ==========================================
+        function xlsxDateStamp() {
+            const d = new Date();
+            const p = n => String(n).padStart(2, '0');
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+        }
+
+        function statusStyleIndex(st) {
+            const tone = recordTone(st);
+            if (tone.indexOf('red') > -1) return 5;
+            if (tone.indexOf('amber') > -1) return 4;
+            if (tone.indexOf('emerald') > -1) return 3;
+            return 0;
+        }
+
+        function exportRecordsXlsx() {
+            if (currentUser && currentUser.role === 'sales') {
+                Swal.fire({ icon: 'error', title: 'غير مصرح', text: 'لا تملك صلاحية تصدير شيت الإكسل.' });
+                return;
+            }
+            let recs = (globalRecords || []).filter(canSeeRecord);
+            if (currentUser && currentUser.role === 'manager') {
+                recs = recs.filter(r => String(r.branch_name || '') === String(currentUser.branch || ''));
+            }
+            if (!recs || !recs.length) {
+                Swal.fire({ icon: 'info', title: 'لا توجد بيانات لتصديرها' });
+                return;
+            }
+
+            const head = ['#', 'الفرع', 'الموظف', 'اسم العميل', 'الرقم القومي', 'ماك الجهاز', 'السيريال', 'موديل الجهاز', 'وقت الشاشة', 'الحالة الأمنية', 'تاريخ التسجيل'];
+            const rows = [head.map(h => ({ v: h, s: 1 }))];
+            recs.forEach(function (r) {
+                const st = String(r.security_status || 'سليم');
+                rows.push([
+                    { v: Number(r.id) || String(r.id || '') },
+                    { v: String(r.branch_name || '') },
+                    { v: String(r.employee_name || '') },
+                    { v: String(r.customer_name || '') },
+                    { v: String(r.national_id || ''), s: 2 },
+                    { v: String(r.mac_address || ''), s: 2 },
+                    { v: String(r.serial_number || ''), s: 2 },
+                    { v: String(r.device_model || '') },
+                    { v: String(r.device_time || ''), s: 2 },
+                    { v: st, s: statusStyleIndex(st) },
+                    { v: cardDate(r) || '', s: 2 }
+                ]);
+            });
+
+            const byBranch = {}, byEmp = {}, byModel = {};
+            recs.forEach(function (r) {
+                const b = String(r.branch_name || '').trim() || 'غير محدد';
+                const e = String(r.employee_name || '').trim() || 'غير محدد';
+                const m = String(r.device_model || '').trim() || 'غير محدد';
+                byBranch[b] = (byBranch[b] || 0) + 1;
+                byEmp[e] = byEmp[e] || { branch: b, n: 0 };
+                byEmp[e].n++;
+                byModel[m] = (byModel[m] || 0) + 1;
+            });
+
+            const sum = [
+                [{ v: 'ملخص السجل', s: 1 }],
+                [{ v: 'اتولّد في' }, { v: new Date().toLocaleString('en-GB') }],
+                [{ v: 'الفرع' }, { v: currentUser && currentUser.role === 'master' ? 'كل الفروع' : String(currentUser.branch || '') }],
+                [{ v: 'إجمالي المعاملات' }, { v: recs.length }],
+                [{ v: '' }],
+                [{ v: 'حسب الفرع', s: 1 }, { v: 'عدد المعاملات', s: 1 }]
+            ].concat(sortedPairs(byBranch).map(function (p) { return [{ v: p.name }, { v: p.count }]; }))
+             .concat([[{ v: '' }], [{ v: 'حسب الموظف', s: 1 }, { v: 'الفرع', s: 1 }, { v: 'عدد المعاملات', s: 1 }]])
+             .concat(Object.keys(byEmp).sort(function (a, b) { return byEmp[b].n - byEmp[a].n; })
+                .map(function (k) { return [{ v: k }, { v: byEmp[k].branch }, { v: byEmp[k].n }]; }))
+             .concat([[{ v: '' }], [{ v: 'حسب الموديل', s: 1 }, { v: 'عدد المعاملات', s: 1 }]])
+             .concat(sortedPairs(byModel).map(function (p) { return [{ v: p.name }, { v: p.count }]; }));
+
+            const bytes = xlsxBytes([
+                { name: 'المعاملات', rows: rows, freezeRow: 1, autoFilter: 'A1:K' + rows.length,
+                  colWidths: [6, 18, 20, 26, 18, 18, 16, 18, 18, 26, 14] },
+                { name: 'ملخص', rows: sum, colWidths: [26, 18, 20] }
+            ]);
+            downloadBlob(bytes, 'ZeroPass-Records-' + xlsxDateStamp() + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         }
 
         // ==========================================
