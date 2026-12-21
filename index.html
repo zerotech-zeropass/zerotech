@@ -492,6 +492,10 @@
                     <button id="btnExportCsv" onclick="exportToCsv()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-400 transition flex items-center gap-1.5">
                         <span>📥 تصدير Excel</span>
                     </button>
+                    <!-- Monthly report: Hidden for Sales, visible for Manager & Master -->
+                    <button id="btnMonthlyReport" onclick="openMonthlyReport()" class="hidden px-3.5 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 text-xs font-bold transition flex items-center gap-1.5">
+                        <span>📊 التقرير الشهري</span>
+                    </button>
                 </div>
             </div>
 
@@ -538,6 +542,37 @@
         </div>
 
     </main>
+
+    <!-- ========================================== -->
+    <!-- 4b. MONTHLY REPORT MODAL (Manager & Master) -->
+    <!-- ========================================== -->
+    <div id="monthlyReportModal" class="hidden fixed inset-0 z-50 items-start justify-center p-3 bg-slate-950/85 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-card w-full max-w-xl rounded-3xl p-5 md:p-6 space-y-4 my-6 border border-indigo-500/30">
+            <div class="flex items-start justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-black text-white flex items-center gap-2"><span>📊</span> التقرير الشهري</h3>
+                    <p class="text-[11px] text-slate-400">اختار الشهر، والتقرير بيتعمل من السجلات المتاحة لحسابك.</p>
+                </div>
+                <button onclick="closeMonthlyReport()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold">✕</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">الشهر</label>
+                    <input type="month" id="reportMonth" class="glass-input w-full text-sm px-3 py-2 rounded-xl text-white" onchange="renderMonthlyReportPreview()">
+                </div>
+                <div>
+                    <label class="block text-[11px] text-slate-400 mb-1">الفرع</label>
+                    <select id="reportBranch" class="glass-input w-full text-sm px-3 py-2 rounded-xl text-white" onchange="renderMonthlyReportPreview()"></select>
+                </div>
+            </div>
+            <div id="monthlyReportPreview" class="space-y-3"></div>
+            <div class="flex flex-col sm:flex-row gap-2 pt-1">
+                <button onclick="downloadMonthlyReportExcel()" class="flex-1 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">⬇️ تحميل Excel</button>
+                <button onclick="shareMonthlyReportImage()" class="flex-1 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold">🖼️ صورة ملخصة</button>
+            </div>
+            <p id="reportNote" class="text-[10px] text-slate-500 leading-relaxed"></p>
+        </div>
+    </div>
 
     <!-- ========================================== -->
     <!-- 5. MANAGE SALES MODAL (For Branch Manager & Master) -->
@@ -864,11 +899,38 @@
             return (localStorage.getItem('sheet_access_token') || '').trim();
         }
 
+        // ===== جلسة القراءة =====
+        // السيرفر بيدي جلسة موقّعة بعد الدخول، وبيستخدمها عشان يعرف مين بيقرأ ويحدد السطور المسموح بيها.
+        function sessionToken() {
+            return (localStorage.getItem('session_token') || '').trim();
+        }
+
+        function setSessionToken(t) {
+            if (t) localStorage.setItem('session_token', String(t));
+        }
+
+        function clearSessionToken() {
+            localStorage.removeItem('session_token');
+        }
+
+        // بنجيب الجلسة من السيرفر لو النسخة المنشورة بتدعمها. لو لسه قديمة، القراءة تفضل بالمفتاح زي ما هي.
+        async function ensureSession(username, hash) {
+            if (!webhookUrl() || !username || !hash) return false;
+            if (sessionToken()) return true;
+            try {
+                const res = await sheetPost({ action: 'login', username: username, password_hash: hash });
+                if (res && res.status === 'success' && res.session) { setSessionToken(res.session); return true; }
+            } catch (e) { /* السكربت القديم مش فيه جلسات */ }
+            return false;
+        }
+
         function backendUrl(extra) {
             const base = webhookUrl();
             const parts = [];
             const t = accessToken();
             if (t) parts.push('token=' + encodeURIComponent(t));
+            const s = sessionToken();
+            if (s) parts.push('session=' + encodeURIComponent(s));
             Object.keys(extra || {}).forEach(k => parts.push(k + '=' + encodeURIComponent(extra[k])));
             if (!parts.length) return base;
             return base + (base.includes('?') ? '&' : '?') + parts.join('&');
@@ -1142,6 +1204,7 @@
                 no_webhook: 'مفيش رابط خادم متظبط على هذا الجهاز، فمفيش قراءة للسجل. افتح الإعدادات واكتب رابط الـ Webhook.',
                 no_token: 'الجهاز ده مفيهوش مفتاح وصول للسجل، فالخادم مش بيرجع أي معاملات. افتح الإعدادات واكتب «مفتاح الوصول للسجل (ACCESS_TOKEN)» — نفس القيمة المحفوظة في Apps Script.',
                 bad_token: 'الخادم رفض مفتاح الوصول، فمفيش قراءة للسجل. اتأكد إن المفتاح على الجهاز ده هو نفسه ACCESS_TOKEN في Apps Script.',
+                need_session: 'الخادم بقى بيطلب جلسة دخول للسجل. سجّل خروج وادخل تاني بنفس الحساب، والسجل هيرجع يشتغل.',
                 offline: 'مفيش اتصال بالخادم دلوقتي، فالسجل مش متحدّث. جرّب تاني لما الشبكة ترجع.',
                 bad_response: 'الخادم رد برد غير متوقع، فالسجل مش متحمّل. جرّب «إعادة المحاولة»، ولو استمر راجع رابط الـ Webhook في الإعدادات.'
             };
@@ -1449,6 +1512,9 @@
             localStorage.setItem('active_session_user', JSON.stringify(currentUser));
             // الهاش بيتحفظ للجلسة بس، عشان المدير يقدر يضيف/يعدل سيلز من غير ما يكتب باسورده كل مرة
             try { sessionStorage.setItem('session_cred', hash); } catch (e) {}
+            // جلسة موقّعة من السيرفر: بيها السيرفر يعرف مين بيقرأ ويحدد السطور المسموح بيها لكل حساب
+            if (res.session) setSessionToken(res.session);
+            else await ensureSession(user.username, hash);
             document.getElementById('loginScreen').classList.add('hidden');
             document.getElementById('loginPassword').value = '';
 
@@ -1522,6 +1588,7 @@
                 if (res.isConfirmed) {
                     localStorage.removeItem('active_session_user');
                     try { sessionStorage.removeItem('session_cred'); } catch (e) {}
+                    clearSessionToken();
                     currentUser = null;
                     showLoginScreen();
                 }
@@ -1567,6 +1634,8 @@
             const branchSelector = document.getElementById('branchSelector');
             const employeeInput = document.getElementById('employeeInput');
             const btnExportCsv = document.getElementById('btnExportCsv');
+            const btnMonthlyReport = document.getElementById('btnMonthlyReport');
+            if (btnMonthlyReport) btnMonthlyReport.classList.add('hidden');
             const btnManageSales = document.getElementById('btnManageSales');
             const btnManageUsersText = document.getElementById('btnManageUsersText');
             const btnWhatsappConfig = document.getElementById('btnWhatsappConfig');
@@ -1597,7 +1666,7 @@
                 btnSettings.classList.add('hidden');
                 if (topStatusCards) topStatusCards.classList.add('hidden'); // Hide status cards for sales
 
-                subtext.textContent = `يعرض حركات فرعك (${currentUser.branch}) فقط`;
+                subtext.textContent = `يعرض المعاملات اللي سجلتها بنفسك بس (${currentUser.name})`;
             }
             // 2. BRANCH MANAGER PERMISSIONS
             else if (role === 'manager') {
@@ -1611,6 +1680,8 @@
                 employeeInput.disabled = false;
 
                 btnExportCsv.classList.remove('hidden'); // Manager can export branch CSV
+                const btnReportMgr = document.getElementById('btnMonthlyReport');
+                if (btnReportMgr) btnReportMgr.classList.remove('hidden');
                 btnManageSales.classList.remove('hidden');
                 if (btnManageUsersText) btnManageUsersText.textContent = '👥 إدارة موظفي السيلز بالفرع';
 
@@ -1632,6 +1703,8 @@
 
                 btnExportCsv.classList.remove('hidden');
                 btnManageSales.classList.remove('hidden');
+                const btnReportMaster = document.getElementById('btnMonthlyReport');
+                if (btnReportMaster) btnReportMaster.classList.remove('hidden');
                 if (btnManageUsersText) btnManageUsersText.textContent = '👥 إدارة كل المستخدمين';
                 
                 // Visible WhatsApp Management for Master
@@ -2358,7 +2431,7 @@
                     html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-emerald-300 font-bold">فحص سجلات الفروع والتحقق الأمني في Google Sheets...</p></div>'
                 });
 
-                await performCrossCheck(document.getElementById('inputNationalId').value, document.getElementById('inputMacAddress').value);
+                await performCrossCheck(document.getElementById('inputNationalId').value, document.getElementById('inputMacAddress').value, document.getElementById('inputSerialNumber').value);
 
                 document.getElementById('reviewSection').classList.remove('hidden');
                 Swal.close();
@@ -2385,7 +2458,13 @@
             }
         }
 
-        async function performCrossCheck(nationalId, mac) {
+        // السيريال بيتقارن زي الماك بالحرف: مسافات وشرطات وأحرف صغيرة ما تفرقش، وأقل من 4 حروف ما يدخلش المقارنة.
+        function normSerial(v) {
+            const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            return s.length >= 4 ? s : '';
+        }
+
+        async function performCrossCheck(nationalId, mac, serial) {
             if (!nationalId || !mac) {
                 renderBanner({
                     status: 'incomplete',
@@ -2398,41 +2477,49 @@
             }
 
             if (!webhookUrl()) {
-                checkLocalMemory(nationalId, mac);
+                checkLocalMemory(nationalId, mac, serial);
                 return;
             }
 
             try {
-                const data = await sheetPost({ action: 'check', national_id: nationalId, mac_address: mac });
+                const data = await sheetPost({ action: 'check', national_id: nationalId, mac_address: mac, serial_number: serial || '' });
                 if (data && data.status === 'success' && data.check) {
                     renderBanner(data.check);
                 } else {
-                    checkLocalMemory(nationalId, mac);
+                    checkLocalMemory(nationalId, mac, serial);
                 }
             } catch (e) {
-                checkLocalMemory(nationalId, mac);
+                checkLocalMemory(nationalId, mac, serial);
             }
         }
 
-        function checkLocalMemory(nationalId, mac) {
-            const sameMac = globalRecords.filter(r => r.mac_address === mac);
-            const diffPerson = sameMac.find(r => r.national_id !== nationalId);
+        function checkLocalMemory(nationalId, mac, serial) {
+            const macUp = String(mac || '').toUpperCase();
+            const sn = normSerial(serial);
+            const sameMac = globalRecords.filter(r => macUp && String(r.mac_address || '').toUpperCase() === macUp);
+            const sameSerial = sn ? globalRecords.filter(r => normSerial(r.serial_number) === sn) : [];
+            // أي سطر مطابق بالماك أو بالسيريال
+            const deviceRows = sameMac.concat(sameSerial.filter(r => sameMac.indexOf(r) === -1));
+            const diffPerson = deviceRows.find(r => r.national_id && String(r.national_id) !== String(nationalId));
 
             if (diffPerson) {
+                const bySerial = sameMac.indexOf(diffPerson) === -1;
+                const keyText = bySerial ? `السيريال: ${diffPerson.serial_number || sn}` : `الماك: ${mac}`;
                 renderBanner({
                     status: 'security_alert',
                     alert_type: 'danger',
                     badge: '🚨 تحذير أمني خطير (جهاز مسجل لشخص آخر)',
                     title: '🚨 تنبيه أمني عالي الخطورة: احتمال جهاز مسروق أو محاولة فك غير مصرحة!',
-                    message: `هذا الجهاز (الماك: ${mac}) مسجل سابقاً في المنظومة لشخص آخر: (${diffPerson.customer_name} - رقم قومي: ${diffPerson.national_id}) في ${diffPerson.branch_name}. يرجى مراجعة الإدارة قبل فك الباسورد!`
+                    message: `هذا الجهاز (${keyText}) مسجل سابقاً في المنظومة لشخص آخر: (${diffPerson.customer_name} - رقم قومي: ${diffPerson.national_id}) في ${diffPerson.branch_name}. يرجى مراجعة الإدارة قبل فك الباسورد!`
                 });
-            } else if (sameMac.length > 0) {
+            } else if (deviceRows.length > 0) {
+                const dupBy = sameMac.length ? 'نفس الماك' : 'نفس السيريال';
                 renderBanner({
                     status: 'full_duplicate',
                     alert_type: 'warning',
                     badge: '⚠️ تكرار كامل (معاملة مكررة)',
                     title: 'تنبيه: هذا العميل مسجل مع هذا الجهاز مسبقاً!',
-                    message: `العميل سجل نفس الجهاز سابقاً في ${sameMac[0].branch_name}.`
+                    message: `العميل سجل نفس الجهاز (${dupBy}) سابقاً في ${deviceRows[0].branch_name}.`
                 });
             } else {
                 renderBanner({
@@ -2699,17 +2786,33 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                         });
                     }
                 } else if (data && data.error === 'unauthorized') {
+                    const needSession = data.reason === 'need_session';
                     if (isManual) {
                         Swal.fire({
                             icon: 'error',
-                            title: 'مفتاح الوصول للسجل مرفوض',
-                            html: '<p class="text-xs text-slate-300">الخادم يرفض قراءة السجل بدون مفتاح صحيح. اطلب من المدير العام ضبط «مفتاح الوصول للسجل» من الإعدادات (نفس القيمة الموجودة في ACCESS_TOKEN داخل Apps Script).</p>',
+                            title: needSession ? 'محتاج تسجيل دخول تاني' : 'مفتاح الوصول للسجل مرفوض',
+                            html: needSession
+                                ? '<p class="text-xs text-slate-300">الخادم بقى بيسأل على جلسة الحساب قبل ما يرجّع السجل. اعمل خروج وادخل تاني بنفس الحساب.</p>'
+                                : '<p class="text-xs text-slate-300">الخادم يرفض قراءة السجل بدون مفتاح صحيح. اطلب من المدير العام ضبط «مفتاح الوصول للسجل» من الإعدادات (نفس القيمة الموجودة في ACCESS_TOKEN داخل Apps Script).</p>',
                             confirmButtonText: 'حسناً'
                         });
                     }
+                    if (needSession) {
+                        // الجلسة اتشالت أو انتهت: بنشيلها عشان الدخول الجديد يجيب جلسة جديدة
+                        clearSessionToken();
+                        if (!window.__sessionPrompted) {
+                            window.__sessionPrompted = true;
+                            Swal.fire({
+                                icon: 'info',
+                                title: 'سجّل الدخول من جديد',
+                                text: 'السجل محتاج جلسة حديثة للحساب. اعمل خروج وادخل تاني — الحفظ والتسجيل شغالين زي ما هما.',
+                                confirmButtonText: 'حسناً'
+                            }).then(() => { window.__sessionPrompted = false; });
+                        }
+                    }
                     // مفتاح غلط أو مش متسجل: ما نعرضش أي سجل قديم، والسبب يظهر على الشاشة.
                     globalRecords = [];
-                    showReadError('bad_token');
+                    showReadError(needSession ? 'need_session' : 'bad_token');
                     renderFilteredTable(globalRecords);
                     onRecordsUpdated();
                 }
@@ -2722,15 +2825,26 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             renderOutboxBanner();
         }
 
+        // مين يشوف أي سطر: الماستر الكل، المدير فرعه، السيلز اللي هو سجله بنفسه.
+        // نفس الحكم اللي السيرفر بيطبقه بعد تحديث السكربت — الفلتر هنا احتياطي للنسخ اللي على السيرفر القديم.
+        function samePerson(a, b) {
+            const x = String(a || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            const y = String(b || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            return !!x && x === y;
+        }
+
+        function canSeeRecord(r) {
+            if (!currentUser) return true;
+            if (currentUser.role === 'master') return true;
+            if (currentUser.role === 'manager') return String(r.branch_name || '') === String(currentUser.branch || '');
+            return samePerson(r.employee_name, currentUser.name) || samePerson(r.employee_name, currentUser.username);
+        }
+
         function renderFilteredTable(records) {
             // Approval-flow rows are shown in the approval queue / rep status panel, not in the transactions table
             records = (records || []).filter(r => !isApprovalRow(r));
 
-            const branchMatch = r => {
-                if (!currentUser) return true;
-                if (currentUser.role === 'sales' || currentUser.role === 'manager') return r.branch_name === currentUser.branch;
-                return true;
-            };
+            const branchMatch = r => canSeeRecord(r);
 
             // Records still waiting in the outbox are shown first, marked as not sent yet.
             const pending = getOutbox()
@@ -2751,7 +2865,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 let emptyMsg = readErrorActive()
                     ? 'السجل مش متحمّل — السبب مكتوب في الرسالة فوق. اضغط «إعادة المحاولة» أو افتح الإعدادات.'
                     : 'لا توجد معاملات مسجلة حتى الآن في النظام.';
-                if (currentUser && (currentUser.role === 'sales' || currentUser.role === 'manager') && globalRecords.length > 0) {
+                if (currentUser && currentUser.role === 'sales' && globalRecords.length > 0) {
+                    emptyMsg = 'لسه ما سجلتش أي معاملة بنفسك. أول ما تسجل معاملة هتظهر هنا.';
+                } else if (currentUser && currentUser.role === 'manager' && globalRecords.length > 0) {
                     emptyMsg = `لا توجد معاملات مسجلة لـ (${currentUser.branch}) حتى الآن. (يوجد ${globalRecords.length} معاملة مسجلة في فروع أخرى تظهر لحساب المدير العام Master).`;
                 }
                 tbody.innerHTML = `<tr><td colspan="12" class="p-6 text-center text-slate-400 font-semibold bg-slate-900/30">${emptyMsg}</td></tr>`;
@@ -2860,6 +2976,701 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         }
 
         // ==========================================
+        // MONTHLY REPORT — تقرير شهري لكل فرع (Excel + صورة ملخصة)
+        // كل الأرقام بتتحسب من سطور السجل نفسه؛ مفيش رقم بيتكتب بالإيد ومفيش معادلات في الإكسل.
+        // ==========================================
+        const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+        let monthlyReportData = null;
+
+        function monthLabel(month) {
+            const m = /^(\d{4})-(\d{2})$/.exec(String(month || ''));
+            if (!m) return '';
+            return AR_MONTHS[Number(m[2]) - 1] + ' ' + m[1];
+        }
+
+        function num(v) {
+            const n = Number(v) || 0;
+            return n.toLocaleString('en-US');
+        }
+
+        /* === MONTHLY REPORT CORE START === */
+        function reportParseDate(v) {
+            if (v instanceof Date) return isNaN(v.getTime()) ? null : v;
+            const s = String(v === null || v === undefined ? '' : v).trim();
+            if (!s) return null;
+            // ISO أو أي صيغة إنجليزية مفهومة
+            if (/^\d{4}-\d{2}-\d{2}/.test(s)) {
+                const d = new Date(s);
+                return isNaN(d.getTime()) ? null : d;
+            }
+            // 21/12/2026 10:28 (يوم/شهر/سنة — صيغة مصر)
+            let m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})(?:[ T,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+            if (m) {
+                let y = Number(m[3]);
+                if (y < 100) y += 2000;
+                const d = new Date(y, Number(m[2]) - 1, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0));
+                return isNaN(d.getTime()) ? null : d;
+            }
+            const d = new Date(s);
+            return isNaN(d.getTime()) ? null : d;
+        }
+
+        function reportRecordDate(r) {
+            if (!r) return null;
+            if (r.created_at_iso) {
+                const d = new Date(r.created_at_iso);
+                if (!isNaN(d.getTime())) return d;
+            }
+            return reportParseDate(r.created_at);
+        }
+
+        function reportCustomerKey(r) {
+            const nid = String(r.national_id || '').trim();
+            if (nid) return 'n:' + nid;
+            const name = String(r.customer_name || '').replace(/\s+/g, ' ').trim().toLowerCase();
+            return name ? 'c:' + name : '';
+        }
+
+        function reportSerialOk(v) {
+            const s = String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            return s.length >= 4;
+        }
+
+        function bump(map, key) {
+            if (!key) return;
+            map[key] = (map[key] || 0) + 1;
+        }
+
+        function sortedPairs(map) {
+            return Object.keys(map).map(function (k) { return { name: k, count: map[k] }; })
+                .sort(function (a, b) { return (b.count - a.count) || a.name.localeCompare(b.name); });
+        }
+
+        /**
+         * التقرير كله من السجلات المتاحة للحساب. أي رقم هنا مجموعه من السطور، مفيش تقديرات.
+         * month = 'YYYY-MM' حسب توقيت الجهاز (القاهرة).
+         */
+        function buildMonthlyReportCore(records, opts) {
+            opts = opts || {};
+            const month = String(opts.month || '');
+            const branch = String(opts.branch || '');
+            const configured = (opts.branches || []).filter(Boolean);
+            const list = (records || []).filter(function (r) { return r && !r._pending; });
+
+            const dated = [];
+            const firstSeen = {};
+            const undated = [];
+            list.forEach(function (r) {
+                const d = reportRecordDate(r);
+                if (!d) { undated.push(r); return; }
+                dated.push({ r: r, d: d });
+                const k = reportCustomerKey(r);
+                if (k && (!firstSeen[k] || d < firstSeen[k])) firstSeen[k] = d;
+            });
+
+            const monthOf = function (d) { return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); };
+            const inMonth = dated.filter(function (x) { return monthOf(x.d) === month; });
+            const rows = inMonth.filter(function (x) { return !branch || String(x.r.branch_name || '') === branch; });
+
+            const customers = {};
+            const byBranch = {}, byBranchCust = {}, byBranchPeople = {};
+            const byEmployee = {}, byEmployeeBranch = {}, byEmployeeCust = {};
+            const byModel = {}, byModelCust = {};
+            const byDay = {};
+            let dupCount = 0, alertCount = 0, noSerial = 0;
+
+            rows.forEach(function (x) {
+                const r = x.r;
+                const b = String(r.branch_name || '').trim() || 'غير محدد';
+                const e = String(r.employee_name || '').trim() || 'غير محدد';
+                const mo = String(r.device_model || '').trim() || 'غير محدد';
+                const ck = reportCustomerKey(r);
+                const st = String(r.security_status || '');
+
+                bump(customers, ck);
+                bump(byBranch, b);
+                if (ck) { byBranchCust[b] = byBranchCust[b] || {}; byBranchCust[b][ck] = 1; }
+                byBranchPeople[b] = byBranchPeople[b] || {}; byBranchPeople[b][e] = 1;
+
+                bump(byEmployee, e);
+                byEmployeeBranch[e] = b;
+                if (ck) { byEmployeeCust[e] = byEmployeeCust[e] || {}; byEmployeeCust[e][ck] = 1; }
+
+                bump(byModel, mo);
+                if (ck) { byModelCust[mo] = byModelCust[mo] || {}; byModelCust[mo][ck] = 1; }
+
+                bump(byDay, x.d.getFullYear() + '-' + ('0' + (x.d.getMonth() + 1)).slice(-2) + '-' + ('0' + x.d.getDate()).slice(-2));
+
+                if (st.indexOf('مكرر') > -1 || st.indexOf('تكرار') > -1) dupCount++;
+                if (st.indexOf('خطر') > -1 || st.indexOf('أمني') > -1 || st.indexOf('امني') > -1) alertCount++;
+                if (!reportSerialOk(r.serial_number)) noSerial++;
+            });
+
+            const customerKeys = Object.keys(customers);
+            let newCustomers = 0;
+            customerKeys.forEach(function (k) {
+                const f = firstSeen[k];
+                if (f && monthOf(f) === month) newCustomers++;
+            });
+
+            const branchRows = sortedPairs(byBranch).map(function (p) {
+                return {
+                    name: p.name,
+                    records: p.count,
+                    customers: Object.keys(byBranchCust[p.name] || {}).length,
+                    people: Object.keys(byBranchPeople[p.name] || {}).length
+                };
+            });
+            configured.forEach(function (b) {
+                if (!branch && !branchRows.some(function (x) { return x.name === b; })) {
+                    branchRows.push({ name: b, records: 0, customers: 0, people: 0 });
+                }
+            });
+
+            const employeeRows = sortedPairs(byEmployee).map(function (p) {
+                return {
+                    name: p.name,
+                    branch: byEmployeeBranch[p.name] || '',
+                    records: p.count,
+                    customers: Object.keys(byEmployeeCust[p.name] || {}).length
+                };
+            });
+
+            const modelRows = sortedPairs(byModel).map(function (p) {
+                return { model: p.name, records: p.count, customers: Object.keys(byModelCust[p.name] || {}).length };
+            });
+
+            const dayRows = sortedPairs(byDay).sort(function (a, b) { return a.name < b.name ? -1 : 1; })
+                .map(function (p) { return { date: p.name, records: p.count }; });
+
+            const notable = [];
+            const top = function (arr, labelKey, n) { return arr.slice(0, n || 3); };
+            if (branchRows.length && branchRows[0].records > 0) {
+                notable.push('أكتر فرع: ' + branchRows[0].name + ' | ' + num(branchRows[0].records) + ' معاملة');
+            }
+            const zeros = branchRows.filter(function (x) { return x.records === 0; });
+            if (zeros.length) {
+                notable.push('فروع من غير أي معاملة الشهر ده: ' + zeros.map(function (z) { return z.name; }).join('، '));
+            }
+            if (employeeRows.length) {
+                notable.push('أكتر موظف: ' + employeeRows[0].name + ' | ' + num(employeeRows[0].records) + ' معاملة');
+            }
+            if (modelRows.length) {
+                notable.push('أكتر موديل: ' + modelRows[0].model + ' | ' + num(modelRows[0].records) + ' معاملة (' + num(modelRows[0].customers) + ' عميل)');
+            }
+            if (dayRows.length) {
+                const busiest = dayRows.slice().sort(function (a, b) { return b.records - a.records; })[0];
+                if (busiest.records > 1) notable.push('أكتر يوم: ' + busiest.date + ' | ' + num(busiest.records) + ' معاملة');
+            }
+            if (dupCount) notable.push(num(dupCount) + ' معاملة متسجلة كتكرار (نفس الجهاز أو نفس العميل)');
+            if (alertCount) notable.push(num(alertCount) + ' معاملة عليها تحذير أمني');
+            if (noSerial) notable.push(num(noSerial) + ' معاملة من غير سيريال مسجل');
+            if (undated.length) notable.push(num(undated.length) + ' سطر في السجل من غير تاريخ مفهوم (مش داخل في أي شهر)');
+
+            return {
+                month: month,
+                monthLabel: monthLabel(month),
+                branch: branch,
+                branchLabel: branch || 'كل الفروع',
+                totals: {
+                    records: rows.length,
+                    customers: customerKeys.length,
+                    newCustomers: newCustomers,
+                    repeatCustomers: customerKeys.length - newCustomers,
+                    branches: branchRows.filter(function (x) { return x.records > 0; }).length,
+                    people: employeeRows.length,
+                    models: modelRows.length,
+                    dupCount: dupCount,
+                    alertCount: alertCount,
+                    noSerial: noSerial
+                },
+                byBranch: branchRows,
+                byEmployee: employeeRows,
+                byModel: modelRows,
+                byDay: dayRows,
+                notable: notable,
+                topBranches: top(branchRows.filter(function (x) { return x.records > 0; }), 4),
+                topEmployees: top(employeeRows, 4),
+                topModels: top(modelRows, 5),
+                rows: rows.map(function (x) { return x.r; })
+            };
+        }
+
+        // ===== كاتب xlsx بسيط (قيم بس، من غير معادلات ومن غير أي مكتبة خارجية) =====
+        const CRC_TABLE = (function () {
+            const t = new Uint32Array(256);
+            for (let n = 0; n < 256; n++) {
+                let c = n;
+                for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+                t[n] = c >>> 0;
+            }
+            return t;
+        })();
+
+        function crc32(bytes) {
+            let c = 0xFFFFFFFF;
+            for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+            return (c ^ 0xFFFFFFFF) >>> 0;
+        }
+
+        function zipStore(files) {
+            const enc = new TextEncoder();
+            const parts = [];
+            const central = [];
+            let offset = 0;
+            const now = new Date();
+            const dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xffff;
+            const dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff;
+            files.forEach(function (f) {
+                const nameBytes = enc.encode(f.name);
+                const data = f.data;
+                const crc = crc32(data);
+                const lh = new Uint8Array(30 + nameBytes.length);
+                const dv = new DataView(lh.buffer);
+                dv.setUint32(0, 0x04034b50, true);
+                dv.setUint16(4, 20, true);
+                dv.setUint16(6, 0x0800, true);
+                dv.setUint16(8, 0, true);
+                dv.setUint16(10, dosTime, true);
+                dv.setUint16(12, dosDate, true);
+                dv.setUint32(14, crc, true);
+                dv.setUint32(18, data.length, true);
+                dv.setUint32(22, data.length, true);
+                dv.setUint16(26, nameBytes.length, true);
+                dv.setUint16(28, 0, true);
+                lh.set(nameBytes, 30);
+                parts.push(lh, data);
+
+                const cd = new Uint8Array(46 + nameBytes.length);
+                const dv2 = new DataView(cd.buffer);
+                dv2.setUint32(0, 0x02014b50, true);
+                dv2.setUint16(4, 20, true);
+                dv2.setUint16(6, 20, true);
+                dv2.setUint16(8, 0x0800, true);
+                dv2.setUint16(10, 0, true);
+                dv2.setUint16(12, dosTime, true);
+                dv2.setUint16(14, dosDate, true);
+                dv2.setUint32(16, crc, true);
+                dv2.setUint32(20, data.length, true);
+                dv2.setUint32(24, data.length, true);
+                dv2.setUint16(28, nameBytes.length, true);
+                dv2.setUint16(30, 0, true);
+                dv2.setUint16(32, 0, true);
+                dv2.setUint16(34, 0, true);
+                dv2.setUint16(36, 0, true);
+                dv2.setUint32(38, 0, true);
+                dv2.setUint32(42, offset, true);
+                cd.set(nameBytes, 46);
+                central.push(cd);
+                offset += lh.length + data.length;
+            });
+            const centralSize = central.reduce(function (s, c) { return s + c.length; }, 0);
+            const eocd = new Uint8Array(22);
+            const dv3 = new DataView(eocd.buffer);
+            dv3.setUint32(0, 0x06054b50, true);
+            dv3.setUint16(8, files.length, true);
+            dv3.setUint16(10, files.length, true);
+            dv3.setUint32(12, centralSize, true);
+            dv3.setUint32(16, offset, true);
+            const all = parts.concat(central, [eocd]);
+            const total = all.reduce(function (s, p) { return s + p.length; }, 0);
+            const out = new Uint8Array(total);
+            let p = 0;
+            all.forEach(function (a) { out.set(a, p); p += a.length; });
+            return out;
+        }
+
+        function xmlEsc(v) {
+            return String(v === null || v === undefined ? '' : v)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+        }
+
+        function colName(n) {
+            let s = '';
+            while (n > 0) {
+                const r = (n - 1) % 26;
+                s = String.fromCharCode(65 + r) + s;
+                n = Math.floor((n - 1) / 26);
+            }
+            return s;
+        }
+
+        function sheetXml(rows) {
+            let body = '';
+            (rows || []).forEach(function (row, ri) {
+                const cells = (row || []).map(function (val, ci) {
+                    const ref = colName(ci + 1) + (ri + 1);
+                    if (val === null || val === undefined || val === '') return '';
+                    if (typeof val === 'number' && isFinite(val)) return '<c r="' + ref + '"><v>' + val + '</v></c>';
+                    return '<c r="' + ref + '" t="inlineStr"><is><t xml:space="preserve">' + xmlEsc(val) + '</t></is></c>';
+                }).join('');
+                body += '<row r="' + (ri + 1) + '">' + cells + '</row>';
+            });
+            return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>' +
+                '<sheetFormatPr defaultRowHeight="16"/>' +
+                '<cols><col min="1" max="14" width="20" customWidth="1"/></cols>' +
+                '<sheetData>' + body + '</sheetData></worksheet>';
+        }
+
+        function xlsxBytes(sheets) {
+            const enc = new TextEncoder();
+            const list = (sheets || []).filter(function (s) { return s && s.name; });
+            const files = [];
+
+            let ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+                '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+                '<Default Extension="xml" ContentType="application/xml"/>' +
+                '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>';
+            list.forEach(function (s, i) {
+                ct += '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>';
+            });
+            ct += '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
+
+            files.push({ name: '[Content_Types].xml', data: enc.encode(ct) });
+            files.push({ name: '_rels/.rels', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+                '</Relationships>') });
+
+            let wb = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>';
+            list.forEach(function (s, i) {
+                wb += '<sheet name="' + xmlEsc(String(s.name).slice(0, 31)) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>';
+            });
+            wb += '</sheets></workbook>';
+            files.push({ name: 'xl/workbook.xml', data: enc.encode(wb) });
+
+            let rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+            list.forEach(function (s, i) {
+                rels += '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>';
+            });
+            rels += '<Relationship Id="rId' + (list.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+            files.push({ name: 'xl/_rels/workbook.xml.rels', data: enc.encode(rels) });
+
+            files.push({ name: 'xl/styles.xml', data: enc.encode('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+                '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+                '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
+                '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDE9FE"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+                '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
+                '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+                '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="1" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs>' +
+                '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+                '</styleSheet>') });
+
+            list.forEach(function (s, i) {
+                files.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml', data: enc.encode(sheetXml(s.rows)) });
+            });
+
+            return zipStore(files);
+        }
+        /* === MONTHLY REPORT CORE END === */
+
+        function reportSheets(rep, generatedAt) {
+            const t = rep.totals;
+            const summary = [
+                ['تقرير شهري | ZeroPass', ''],
+                ['الشهر', rep.monthLabel],
+                ['الفرع', rep.branchLabel],
+                ['اتولّد في', generatedAt],
+                ['', ''],
+                ['عدد المعاملات', t.records],
+                ['عدد العملاء (بالرقم القومي)', t.customers],
+                ['عملاء جداد الشهر ده', t.newCustomers],
+                ['عملاء عندهم سجل قديم', t.repeatCustomers],
+                ['عدد الفروع اللي فيها معاملات', t.branches],
+                ['عدد الموظفين اللي سجلوا', t.people],
+                ['عدد الموديلات', t.models],
+                ['معاملات متسجلة كتكرار', t.dupCount],
+                ['معاملات عليها تحذير أمني', t.alertCount],
+                ['معاملات من غير سيريال', t.noSerial],
+                ['', ''],
+                ['ملاحظات', '']
+            ].concat(rep.notable.map(function (n) { return ['- ' + n, '']; }));
+
+            const byBranch = [['الفرع', 'عدد المعاملات', 'عدد العملاء', 'عدد الموظفين']]
+                .concat(rep.byBranch.map(function (b) { return [b.name, b.records, b.customers, b.people]; }));
+
+            const byEmployee = [['الموظف', 'الفرع', 'عدد المعاملات', 'عدد العملاء']]
+                .concat(rep.byEmployee.map(function (e) { return [e.name, e.branch, e.records, e.customers]; }));
+
+            const byModel = [['الموديل', 'عدد المعاملات', 'عدد العملاء']]
+                .concat(rep.byModel.map(function (m) { return [m.model, m.records, m.customers]; }));
+
+            const byDay = [['التاريخ', 'عدد المعاملات']]
+                .concat(rep.byDay.map(function (d) { return [d.date, d.records]; }));
+
+            const tx = [['رقم', 'الفرع', 'الموظف', 'اسم العميل', 'الرقم القومي', 'الماك', 'السيريال', 'الموديل', 'وقت الجهاز', 'الحالة الأمنية', 'تاريخ التسجيل']]
+                .concat(rep.rows.map(function (r) {
+                    const d = reportRecordDate(r);
+                    const when = d ? d.toLocaleString('en-GB') : String(r.created_at || '');
+                    return [Number(r.id) || '', String(r.branch_name || ''), String(r.employee_name || ''),
+                        String(r.customer_name || ''), String(r.national_id || ''), String(r.mac_address || ''),
+                        String(r.serial_number || ''), String(r.device_model || ''), String(r.device_time || ''),
+                        String(r.security_status || ''), when];
+                }));
+
+            return [
+                { name: 'ملخص', rows: summary },
+                { name: 'حسب الفرع', rows: byBranch },
+                { name: 'حسب الموظف', rows: byEmployee },
+                { name: 'حسب الموديل', rows: byModel },
+                { name: 'حسب اليوم', rows: byDay },
+                { name: 'المعاملات', rows: tx }
+            ];
+        }
+
+        function downloadBlob(bytes, filename, mime) {
+            const blob = new Blob([bytes], { type: mime });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+        }
+
+        // ===== شاشة التقرير =====
+        function openMonthlyReport() {
+            if (!currentUser) return;
+            const now = new Date();
+            const monthInput = document.getElementById('reportMonth');
+            if (!monthInput.value) monthInput.value = now.getFullYear() + '-' + ('0' + (now.getMonth() + 1)).slice(-2);
+
+            const sel = document.getElementById('reportBranch');
+            sel.innerHTML = '';
+            if (currentUser.role === 'master') {
+                const all = document.createElement('option');
+                all.value = ''; all.textContent = 'كل الفروع';
+                sel.appendChild(all);
+                (getSharedSettings().branches || '').split(',').map(function (b) { return b.trim(); }).filter(Boolean).forEach(function (b) {
+                    const o = document.createElement('option'); o.value = b; o.textContent = b; sel.appendChild(o);
+                });
+                sel.disabled = false;
+            } else {
+                const o = document.createElement('option');
+                o.value = currentUser.branch; o.textContent = currentUser.branch;
+                sel.appendChild(o);
+                sel.disabled = true;
+            }
+
+            document.getElementById('monthlyReportModal').classList.remove('hidden');
+            document.getElementById('monthlyReportModal').classList.add('flex');
+            renderMonthlyReportPreview();
+        }
+
+        function closeMonthlyReport() {
+            document.getElementById('monthlyReportModal').classList.add('hidden');
+            document.getElementById('monthlyReportModal').classList.remove('flex');
+        }
+
+        function currentReportData() {
+            const month = document.getElementById('reportMonth').value;
+            const branch = document.getElementById('reportBranch').value || '';
+            const branches = (getSharedSettings().branches || '').split(',').map(function (b) { return b.trim(); }).filter(Boolean);
+            const visible = (globalRecords || []).filter(canSeeRecord);
+            return buildMonthlyReportCore(visible, { month: month, branch: branch, branches: branches });
+        }
+
+        function renderMonthlyReportPreview() {
+            const box = document.getElementById('monthlyReportPreview');
+            const note = document.getElementById('reportNote');
+            const month = document.getElementById('reportMonth').value;
+            if (!month) { box.innerHTML = '<p class="text-xs text-amber-300">اختار الشهر الأول.</p>'; return; }
+
+            const rep = currentReportData();
+            monthlyReportData = rep;
+            const t = rep.totals;
+
+            const kpi = function (label, value, tone) {
+                return '<div class="rounded-2xl p-3 border ' + tone + '"><p class="text-[11px] text-slate-300">' + label + '</p><p class="text-2xl font-black text-white">' + num(value) + '</p></div>';
+            };
+
+            const list = function (title, items, labelOf, valueOf) {
+                if (!items.length) return '';
+                return '<div><p class="text-xs font-bold text-slate-200 mb-1">' + title + '</p><div class="space-y-1">' + items.map(function (it) {
+                    return '<div class="flex items-center justify-between gap-2 text-[11px] bg-slate-900/50 rounded-lg px-2.5 py-1.5"><span class="text-slate-200 truncate">' + esc(labelOf(it)) + '</span><span class="text-indigo-300 font-bold">' + num(valueOf(it)) + '</span></div>';
+                }).join('') + '</div></div>';
+            };
+
+            box.innerHTML =
+                '<div class="grid grid-cols-2 gap-2">' +
+                    kpi('المعاملات', t.records, 'bg-indigo-500/10 border-indigo-500/30') +
+                    kpi('العملاء', t.customers, 'bg-violet-500/10 border-violet-500/30') +
+                    kpi('عملاء جداد', t.newCustomers, 'bg-emerald-500/10 border-emerald-500/30') +
+                    kpi('عملاء متكررين', t.repeatCustomers, 'bg-amber-500/10 border-amber-500/30') +
+                '</div>' +
+                '<div class="grid grid-cols-2 gap-2 text-[11px] text-slate-300">' +
+                    '<div class="bg-slate-900/50 rounded-lg px-2.5 py-1.5">فروع فيها معاملات: <b class="text-white">' + num(t.branches) + '</b></div>' +
+                    '<div class="bg-slate-900/50 rounded-lg px-2.5 py-1.5">موظفين سجلوا: <b class="text-white">' + num(t.people) + '</b></div>' +
+                    '<div class="bg-slate-900/50 rounded-lg px-2.5 py-1.5">موديلات: <b class="text-white">' + num(t.models) + '</b></div>' +
+                    '<div class="bg-slate-900/50 rounded-lg px-2.5 py-1.5">تكرار / تحذير أمني: <b class="text-white">' + num(t.dupCount) + ' / ' + num(t.alertCount) + '</b></div>' +
+                '</div>' +
+                (rep.branch ? '' : list('أعلى الفروع', rep.topBranches.slice(0, 3), function (x) { return x.name; }, function (x) { return x.records; })) +
+                list('أعلى الموظفين', rep.topEmployees.slice(0, 3), function (x) { return x.name + (x.branch ? ' | ' + x.branch : ''); }, function (x) { return x.records; }) +
+                list('أعلى الموديلات', rep.topModels.slice(0, 3), function (x) { return x.model; }, function (x) { return x.records; });
+
+            note.textContent = 'الأرقام دي محسوبة من ' + num((globalRecords || []).filter(canSeeRecord).length) + ' سطر في السجل المتاح لحسابك، والشهر بيتحسب بتوقيت القاهرة. عميل جديد = أول معاملة ليه في السجل ده كانت الشهر المختار.';
+        }
+
+        function downloadMonthlyReportExcel() {
+            if (!currentUser || currentUser.role === 'sales') {
+                Swal.fire({ icon: 'error', title: 'غير مصرح', text: 'التقرير الشهري للمدير والماستر.' });
+                return;
+            }
+            const rep = monthlyReportData || currentReportData();
+            if (!rep.month) return;
+            const generatedAt = new Date().toLocaleString('en-GB');
+            const sheets = reportSheets(rep, generatedAt);
+            const bytes = xlsxBytes(sheets);
+            downloadBlob(bytes, 'ZeroPass-Monthly-Report-' + rep.month + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        }
+
+        async function shareMonthlyReportImage() {
+            if (!currentUser || currentUser.role === 'sales') {
+                Swal.fire({ icon: 'error', title: 'غير مصرح', text: 'التقرير الشهري للمدير والماستر.' });
+                return;
+            }
+            const rep = monthlyReportData || currentReportData();
+            if (!rep.month) return;
+            try {
+                const blob = await drawMonthlyReportImage(rep);
+                const filename = 'ZeroPass-Monthly-Report-' + rep.month + '.png';
+                const file = new File([blob], filename, { type: 'image/png' });
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file], title: 'تقرير ' + rep.monthLabel });
+                    return;
+                }
+                downloadBlob(blob, filename, 'image/png');
+            } catch (e) {
+                console.warn('report image failed:', e);
+                Swal.fire({ icon: 'error', title: 'الصورة ما اتعملتش', text: 'جرّب تاني، ولو استمر حمّل الإكسل.' });
+            }
+        }
+
+        // ===== صورة واحدة ملخصة (مقاس بيتحسب على قد المحتوى) =====
+        async function drawMonthlyReportImage(rep) {
+            const W = 1080;
+            const PAD = 60, KW = 468, KH = 148, KGAP = 22;
+            try { await document.fonts.load('700 40px Cairo'); await document.fonts.load('900 64px Cairo'); } catch (e) {}
+
+            const labelName = function (x) { return x.name; };
+            const labelModel = function (x) { return x.model; };
+
+            const blocks = [];
+            if (!rep.branch && rep.topBranches.length) blocks.push({ title: 'أعلى الفروع', rows: rep.topBranches.slice(0, 3), label: labelName });
+            if (rep.topEmployees.length) blocks.push({ title: 'أعلى الموظفين', rows: rep.topEmployees.slice(0, 3), label: labelName });
+            if (rep.topModels.length) blocks.push({ title: 'أعلى الموديلات', rows: rep.topModels.slice(0, 3), label: labelModel });
+
+            const HEAD = 268;
+            const KPIS = 2 * (KH + KGAP);
+            const LIST_TOP = 26, LIST_TITLE = 44, ITEM = 62, ITEM_GAP = 10;
+            let bodyH = 0;
+            blocks.forEach(function (b) { bodyH += LIST_TOP + LIST_TITLE + b.rows.length * (ITEM + ITEM_GAP); });
+            const FOOT = 96;
+            const H = HEAD + KPIS + bodyH + FOOT;
+
+            const c = document.createElement('canvas');
+            c.width = W; c.height = H;
+            const x = c.getContext('2d');
+            const bg = x.createLinearGradient(0, 0, W, H);
+            bg.addColorStop(0, '#0f172a'); bg.addColorStop(0.5, '#1e1b4b'); bg.addColorStop(1, '#0f172a');
+            x.fillStyle = bg; x.fillRect(0, 0, W, H);
+            x.direction = 'rtl';
+            x.textBaseline = 'alphabetic';
+
+            const rr = function (px, py, pw, ph, r) {
+                x.beginPath();
+                x.moveTo(px + r, py);
+                x.lineTo(px + pw - r, py); x.quadraticCurveTo(px + pw, py, px + pw, py + r);
+                x.lineTo(px + pw, py + ph - r); x.quadraticCurveTo(px + pw, py + ph, px + pw - r, py + ph);
+                x.lineTo(px + r, py + ph); x.quadraticCurveTo(px, py + ph, px, py + ph - r);
+                x.lineTo(px, py + r); x.quadraticCurveTo(px, py, px + r, py);
+                x.closePath();
+            };
+            const card = function (px, py, pw, ph, fill, stroke) {
+                rr(px, py, pw, ph, 24);
+                x.fillStyle = fill; x.fill();
+                if (stroke) { x.strokeStyle = stroke; x.lineWidth = 2; x.stroke(); }
+            };
+
+            // الهيدر
+            x.textAlign = 'right';
+            x.fillStyle = '#a5b4fc';
+            x.font = '700 28px Cairo, sans-serif';
+            x.fillText('ZeroPass  |  زيروتك', W - PAD, 86);
+            x.fillStyle = '#ffffff';
+            x.font = '900 62px Cairo, sans-serif';
+            x.fillText('تقرير شهري', W - PAD, 166);
+            x.fillStyle = '#c7d2fe';
+            x.font = '700 34px Cairo, sans-serif';
+            x.fillText(rep.monthLabel + '  •  ' + rep.branchLabel, W - PAD, 220);
+
+            const t = rep.totals;
+            const kpis = [
+                ['معاملات', t.records, '#818cf8'],
+                ['عملاء', t.customers, '#a78bfa'],
+                ['عملاء جداد', t.newCustomers, '#34d399'],
+                ['عملاء متكررين', t.repeatCustomers, '#fbbf24']
+            ];
+            kpis.forEach(function (k, i) {
+                const row = Math.floor(i / 2), col = i % 2;
+                const px = PAD + col * (KW + KGAP);
+                const py = HEAD - 20 + row * (KH + KGAP);
+                card(px, py, KW, KH, 'rgba(30,41,59,0.78)', 'rgba(129,140,248,0.35)');
+                x.textAlign = 'right';
+                x.fillStyle = '#cbd5e1';
+                x.font = '600 27px Cairo, sans-serif';
+                x.fillText(k[0], px + KW - 26, py + 50);
+                x.fillStyle = k[2];
+                x.font = '900 66px Cairo, sans-serif';
+                x.fillText(num(k[1]), px + KW - 26, py + 122);
+            });
+
+            let y = HEAD - 20 + KPIS + 6;
+            blocks.forEach(function (b) {
+                x.textAlign = 'right';
+                x.fillStyle = '#e2e8f0';
+                x.font = '700 30px Cairo, sans-serif';
+                x.fillText(b.title, W - PAD, y + 32);
+                y += LIST_TITLE;
+                b.rows.forEach(function (it) {
+                    card(PAD, y, W - 2 * PAD, ITEM, 'rgba(15,23,42,0.55)', null);
+                    x.textAlign = 'right';
+                    x.fillStyle = '#e2e8f0';
+                    x.font = '600 27px Cairo, sans-serif';
+                    const label = String(b.label(it));
+                    x.fillText(label.length > 30 ? label.slice(0, 29) + '…' : label, W - PAD - 28, y + 40);
+                    x.textAlign = 'left';
+                    x.fillStyle = '#a5b4fc';
+                    x.font = '900 30px Cairo, sans-serif';
+                    x.fillText(num(it.records), PAD + 28, y + 40);
+                    y += ITEM + ITEM_GAP;
+                });
+                y += LIST_TOP;
+            });
+
+            // الفوتر
+            x.textAlign = 'right';
+            x.fillStyle = '#94a3b8';
+            x.font = '600 23px Cairo, sans-serif';
+            x.fillText('اتولّد من تطبيق ZeroPass | ' + new Date().toLocaleDateString('ar-EG'), W - PAD, H - 40);
+            x.textAlign = 'left';
+            x.fillStyle = '#64748b';
+            x.font = '600 22px Cairo, sans-serif';
+            x.fillText('تكرار: ' + num(t.dupCount) + '  •  تحذير أمني: ' + num(t.alertCount), PAD, H - 40);
+
+            return await new Promise(function (resolve, reject) {
+                c.toBlob(function (b) { b ? resolve(b) : reject(new Error('toBlob failed')); }, 'image/png');
+            });
+        }
+
+        // ==========================================
         // EXCEL CSV EXPORT (Manager & Master only)
         // ==========================================
         function exportToCsv() {
@@ -2868,9 +3679,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 return;
             }
 
-            let exportRecords = globalRecords;
+            let exportRecords = (globalRecords || []).filter(canSeeRecord);
             if (currentUser && currentUser.role === 'manager') {
-                exportRecords = globalRecords.filter(r => r.branch_name === currentUser.branch);
+                exportRecords = exportRecords.filter(r => String(r.branch_name || '') === String(currentUser.branch || ''));
             }
 
             if (!exportRecords || exportRecords.length === 0) {
