@@ -482,21 +482,21 @@
                     </h2>
                     <p class="text-xs text-slate-400" id="tableFilterSubtext">تحديث فوري للسجلات المسجلة</p>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                     <!-- View switch: cards are the default, the table is one tap away and the choice is kept on the device -->
-                    <div class="flex items-center rounded-xl bg-slate-800 p-0.5" role="group" aria-label="طريقة عرض السجل">
-                        <button type="button" id="viewBtnCards" onclick="setRecordsView('cards')" class="px-3 py-1 rounded-lg text-xs font-bold transition">كروت</button>
-                        <button type="button" id="viewBtnTable" onclick="setRecordsView('table')" class="px-3 py-1 rounded-lg text-xs font-bold transition">جدول</button>
+                    <div class="flex w-full sm:w-auto justify-center items-center rounded-xl bg-slate-800 p-0.5" role="group" aria-label="طريقة عرض السجل">
+                        <button type="button" id="viewBtnCards" onclick="setRecordsView('cards')" class="flex-1 sm:flex-none px-3 py-1 rounded-lg text-xs font-bold transition">كروت</button>
+                        <button type="button" id="viewBtnTable" onclick="setRecordsView('table')" class="flex-1 sm:flex-none px-3 py-1 rounded-lg text-xs font-bold transition">جدول</button>
                     </div>
-                    <button onclick="refreshLiveFeed(true)" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition flex items-center gap-1.5">
+                    <button onclick="refreshLiveFeed(true)" class="whitespace-nowrap px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition flex items-center gap-1.5">
                         <span>🔄 تحديث</span>
                     </button>
                     <!-- Export button: Hidden for Sales, visible for Manager & Master -->
-                    <button id="btnExportCsv" onclick="exportRecordsXlsx()" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-400 transition flex items-center gap-1.5">
+                    <button id="btnExportCsv" onclick="exportRecordsXlsx()" class="whitespace-nowrap px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-emerald-400 transition flex items-center gap-1.5">
                         <span>📥 تصدير Excel</span>
                     </button>
                     <!-- Monthly report: Hidden for Sales, visible for Manager & Master -->
-                    <button id="btnMonthlyReport" onclick="openMonthlyReport()" class="hidden px-3.5 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 text-xs font-bold transition flex items-center gap-1.5">
+                    <button id="btnMonthlyReport" onclick="openMonthlyReport()" class="hidden whitespace-nowrap px-3.5 py-1.5 rounded-xl bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-indigo-200 text-xs font-bold transition flex items-center gap-1.5">
                         <span>📊 التقرير الشهري</span>
                     </button>
                 </div>
@@ -2947,8 +2947,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             if (wrap) wrap.style.display = (v === 'table') ? 'block' : 'none';
             const bc = document.getElementById('viewBtnCards');
             const bt = document.getElementById('viewBtnTable');
-            const on = 'px-3 py-1 rounded-lg text-xs font-bold transition bg-indigo-600 text-white';
-            const off = 'px-3 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-slate-200';
+            const on = 'flex-1 sm:flex-none px-3 py-1 rounded-lg text-xs font-bold transition bg-indigo-600 text-white';
+            const off = 'flex-1 sm:flex-none px-3 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-slate-200';
             if (bc) bc.className = v === 'cards' ? on : off;
             if (bt) bt.className = v === 'table' ? on : off;
         }
