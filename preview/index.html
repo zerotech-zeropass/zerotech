@@ -736,13 +736,13 @@
 
         // Seeded Initial Users
         const INITIAL_USERS = [
-            { id: 1, username: "admin", passwordHash: "240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9", role: "master", name: "المدير العام (Master)", branch: "جميع الفروع", mustChangePassword: false },
-            { id: 2, username: "manager_zag", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
-            { id: 3, username: "sales_zag1", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "sales", name: "أحمد سيلز الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
-            { id: 4, username: "manager_babalooq", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
-            { id: 5, username: "sales_babalooq1", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "sales", name: "محمود سيلز باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
-            { id: 6, username: "manager_tanta", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع طنطا", branch: "فرع طنطا", mustChangePassword: true },
-            { id: 7, username: "manager_assiut", passwordHash: "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92", role: "manager", name: "مدير فرع أسيوط", branch: "فرع أسيوط", mustChangePassword: true }
+            { id: 1, username: "admin", role: "master", name: "المدير العام (Master)", branch: "جميع الفروع", mustChangePassword: false },
+            { id: 2, username: "manager_zag", role: "manager", name: "مدير فرع الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
+            { id: 3, username: "sales_zag1", role: "sales", name: "أحمد سيلز الزقازيق", branch: "فرع الزقازيق", mustChangePassword: true },
+            { id: 4, username: "manager_babalooq", role: "manager", name: "مدير فرع باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
+            { id: 5, username: "sales_babalooq1", role: "sales", name: "محمود سيلز باب اللوق", branch: "فرع باب اللوق", mustChangePassword: true },
+            { id: 6, username: "manager_tanta", role: "manager", name: "مدير فرع طنطا", branch: "فرع طنطا", mustChangePassword: true },
+            { id: 7, username: "manager_assiut", role: "manager", name: "مدير فرع أسيوط", branch: "فرع أسيوط", mustChangePassword: true }
         ];
 
         // Global State
@@ -831,7 +831,25 @@
         }
 
         function saveUsers(users) {
-            localStorage.setItem('system_users', JSON.stringify(users));
+            // الهاش مش بيتحفظ على الجهاز خالص: بيتحسب وقت الحاجة ويتبعت للسيرفر ويتشال.
+            const clean = users.map(u => { const c = Object.assign({}, u); delete c.passwordHash; return c; });
+            localStorage.setItem('system_users', JSON.stringify(clean));
+        }
+
+        // باسوردات اتغيّرت في الجلسة دي: بتتبعت للسيرفر مرة واحدة وبعدين تتشال
+        function pendingHashes() {
+            try { return JSON.parse(sessionStorage.getItem('pending_hashes') || '{}'); } catch (e) { return {}; }
+        }
+
+        function setPendingHash(username, hash) {
+            if (!username || !hash) return;
+            const m = pendingHashes();
+            m[String(username).toLowerCase()] = hash;
+            try { sessionStorage.setItem('pending_hashes', JSON.stringify(m)); } catch (e) {}
+        }
+
+        function clearPendingHashes() {
+            try { sessionStorage.removeItem('pending_hashes'); } catch (e) {}
         }
 
         // ==========================================
@@ -951,13 +969,12 @@
             if (!webhookUrl()) return null;
             try {
                 const base = webhookUrl();
-                const res = await fetch(base + (base.indexOf('?') > -1 ? '&' : '?') + 'action=users&t=' + Date.now());
+                const res = await fetch(base + (base.indexOf('?') > -1 ? '&' : '?') + 'action=users&v=7&t=' + Date.now());
                 const data = await res.json();
                 if (data && data.status === 'success' && Array.isArray(data.users) && data.users.length) {
                     const list = data.users.map((u, i) => ({
                         id: i + 1,
                         username: u.username,
-                        passwordHash: u.passwordHash,
                         role: u.role || 'sales',
                         name: u.name || u.username,
                         branch: u.branch || 'جميع الفروع',
@@ -997,19 +1014,24 @@
                     action: 'save_users',
                     username: currentUser ? currentUser.username : 'admin',
                     password_hash: hash,
-                    users: getUsers().map(u => ({
-                        username: u.username,
-                        passwordHash: u.passwordHash,
-                        role: u.role,
-                        name: u.name,
-                        branch: u.branch,
-                        mustChangePassword: !!u.mustChangePassword
-                    }))
+                    users: getUsers().map(u => {
+                        const row = {
+                            username: u.username,
+                            role: u.role,
+                            name: u.name,
+                            branch: u.branch,
+                            mustChangePassword: !!u.mustChangePassword
+                        };
+                        const h = pendingHashes()[String(u.username).toLowerCase()];
+                        if (h) row.passwordHash = h; // بس لو الباسورد اتغيّر في الجلسة دي
+                        return row;
+                    })
                 });
                 if (res && res.status === 'success') {
+                    clearPendingHashes();
                     if (Array.isArray(res.users) && res.users.length) {
                         localStorage.setItem('system_users', JSON.stringify(res.users.map((u, i) => ({
-                            id: i + 1, username: u.username, passwordHash: u.passwordHash, role: u.role,
+                            id: i + 1, username: u.username, role: u.role,
                             name: u.name, branch: u.branch, mustChangePassword: !!u.mustChangePassword
                         }))));
                     }
@@ -1085,7 +1107,7 @@
             const isSelf = currentUser.username === oldName;
 
             target.username = newName;
-            if (pass) { target.passwordHash = await sha256Hex(pass); target.mustChangePassword = false; }
+            if (pass) { setPendingHash(newName, await sha256Hex(pass)); target.mustChangePassword = false; }
             saveUsers(list);
 
             // التصريح بكلمة مرور الماستر الحالية (وقبل ما نغيّر اسمه على الجهاز)
@@ -1097,7 +1119,6 @@
 
             if (isSelf) {
                 currentUser.username = newName;
-                if (pass) currentUser.passwordHash = target.passwordHash;
                 localStorage.setItem('active_session_user', JSON.stringify(currentUser));
                 Swal.fire({
                     icon: 'success',
@@ -1370,27 +1391,36 @@
             return 'plain:' + text; // insecure-context fallback (http on a LAN address)
         }
 
-        async function passwordMatches(user, pass) {
-            if (user && user.passwordHash) return (await sha256Hex(pass)) === user.passwordHash;
-            if (user && typeof user.password === 'string') return user.password === pass; // device upgraded from an older build
-            return false;
-        }
-
         async function handleLogin(e) {
             e.preventDefault();
             const username = document.getElementById('loginUsername').value.trim();
             const pass = document.getElementById('loginPassword').value.trim();
+            if (!username || !pass) return;
 
-            // أحدث نسخة من الحسابات على السيرفر الأول: الباسورد القديم ما يشتغلش بعد ما الماستر يغيّره
-            await loadServerUsers();
-            const users = getUsers();
-            let user = null;
-            for (const u of users) {
-                if (u.username.toLowerCase() !== username.toLowerCase()) continue;
-                if (await passwordMatches(u, pass)) { user = u; break; }
+            const hash = await sha256Hex(pass);
+            let res = null;
+            try {
+                res = await sheetPost({ action: 'login', username: username, password_hash: hash });
+            } catch (err) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'مش قادر أتأكد من البيانات دلوقتي',
+                    text: 'اتأكد إن فيه إنترنت وجرّب تاني. الدخول بيتأكد من السيرفر، ومش بنسمح بالدخول من غير التأكيد ده.',
+                    confirmButtonText: 'حسناً'
+                });
+                return;
             }
 
-            if (!user) {
+            if (!res || res.status !== 'success' || !res.user) {
+                if (res && res.error === 'unsupported_action') {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'السيرفر محتاج تحديث',
+                        text: 'نسخة السكربت المنشورة قديمة. اعمل Deploy لأحدث نسخة وبعدين جرّب تاني.',
+                        confirmButtonText: 'حسناً'
+                    });
+                    return;
+                }
                 Swal.fire({
                     icon: 'error',
                     title: 'فشل تسجيل الدخول',
@@ -1400,16 +1430,25 @@
                 return;
             }
 
-            if (typeof user.password === 'string' && !user.passwordHash) {
-                user.passwordHash = await sha256Hex(pass);
-                delete user.password;
-                saveUsers(users);
+            const profile = res.user;
+            // القائمة اللي على الجهاز بتتحدث من السيرفر (من غير هاشات) عشان الشاشات تشتغل
+            await loadServerUsers();
+            const users = getUsers();
+            let user = users.find(u => String(u.username).toLowerCase() === String(profile.username).toLowerCase());
+            if (!user) {
+                user = { id: users.length + 1, username: profile.username };
+                users.push(user);
             }
+            user.role = profile.role;
+            user.name = profile.name;
+            user.branch = profile.branch;
+            user.mustChangePassword = !!profile.mustChangePassword;
+            saveUsers(users);
 
             currentUser = user;
             localStorage.setItem('active_session_user', JSON.stringify(currentUser));
             // الهاش بيتحفظ للجلسة بس، عشان المدير يقدر يضيف/يعدل سيلز من غير ما يكتب باسورده كل مرة
-            try { sessionStorage.setItem('session_cred', await sha256Hex(pass)); } catch (e) {}
+            try { sessionStorage.setItem('session_cred', hash); } catch (e) {}
             document.getElementById('loginScreen').classList.add('hidden');
             document.getElementById('loginPassword').value = '';
 
@@ -1437,7 +1476,7 @@
                 Swal.fire({ icon: 'warning', title: 'كلمتا المرور غير متطابقتين', confirmButtonText: 'حسناً' });
                 return;
             }
-            if ((await sha256Hex(newP)) === '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92') {
+            if ((await sha256Hex(newP)) === await sha256Hex('123456')) {
                 Swal.fire({ icon: 'warning', title: 'يرجى اختيار كلمة مرور جديدة غير الافتراضية', confirmButtonText: 'حسناً' });
                 return;
             }
@@ -1448,8 +1487,7 @@
             const idx = users.findIndex(u => u.username === currentUser.username);
             const newHash = await sha256Hex(newP);
             if (idx !== -1) {
-                users[idx].passwordHash = newHash;
-                delete users[idx].password;
+                setPendingHash(users[idx].username, newHash);
                 users[idx].mustChangePassword = false;
                 saveUsers(users);
                 currentUser = users[idx];
@@ -1664,7 +1702,21 @@
                 return;
             }
             const before = getUsers();
+            if (!pending.passwordHash) {
+                const ask = await Swal.fire({
+                    title: 'باسورد الحساب',
+                    input: 'password',
+                    inputPlaceholder: 'اكتب باسورد مبدئي للحساب ده',
+                    showCancelButton: true,
+                    confirmButtonText: 'تسجيل',
+                    cancelButtonText: 'إلغاء'
+                });
+                if (!ask.isConfirmed || !ask.value) return;
+                pending.passwordHash = await sha256Hex(String(ask.value).trim());
+            }
+            const pendingHash = pending.passwordHash;
             users.push(pending);
+            setPendingHash(pending.username, pendingHash);
             saveUsers(users);
             const ok = await pushUsersToServer();
             if (!ok) {
@@ -1781,6 +1833,8 @@
 
             const before = getUsers();
             users.push(newUser);
+            setPendingHash(newUser.username, newUser.passwordHash);
+            delete newUser.passwordHash;
             saveUsers(users);
 
             // لازم الحساب يوصل للسيرفر، وإلا أي جهاز تاني (وحتى نفس الجهاز بعد التحديث) مش هيلاقيه
@@ -1804,7 +1858,8 @@
             renderSalesTable();
         }
 
-        function resetSalesPassword(id) {
+        async function resetSalesPassword(id) {
+            const defaultHash = await sha256Hex('123456');
             Swal.fire({
                 title: 'تصفير كلمة المرور',
                 text: 'هل تريد إعادة تعيين كلمة مرور هذا السيلز إلى كلمة المرور الافتراضية وإلزامه بتغييرها عند الدخول؟',
@@ -1818,8 +1873,7 @@
                     const users = getUsers();
                     const idx = users.findIndex(u => u.id === id);
                     if (idx !== -1) {
-                        users[idx].passwordHash = '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92';
-                        delete users[idx].password;
+                        setPendingHash(users[idx].username, defaultHash);
                         users[idx].mustChangePassword = true;
                         saveUsers(users);
                         pushUsersToServer().then(ok => {
