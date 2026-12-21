@@ -226,7 +226,7 @@
                 <div class="flex flex-wrap items-center gap-3">
                     <div>
                         <label class="block text-[11px] text-slate-400 mb-0.5">الفرع الحالي:</label>
-                        <select id="branchSelector" class="glass-input text-xs md:text-sm px-3 py-2 rounded-xl text-white font-medium">
+                        <select id="branchSelector" onchange="onBranchChanged()" class="glass-input text-xs md:text-sm px-3 py-2 rounded-xl text-white font-medium">
                             <option value="فرع باب اللوق">فرع باب اللوق</option>
                             <option value="فرع الزقازيق">فرع الزقازيق</option>
                             <option value="فرع طنطا">فرع طنطا</option>
@@ -235,7 +235,7 @@
                     </div>
                     <div>
                         <label class="block text-[11px] text-slate-400 mb-0.5">الموظف المسجل:</label>
-                        <input id="employeeInput" type="text" placeholder="اسم الموظف" class="glass-input text-xs md:text-sm px-3 py-2 rounded-xl w-32 md:w-40 text-white font-semibold">
+                        <select id="employeeInput" class="glass-input text-xs md:text-sm px-3 py-2 rounded-xl w-40 md:w-52 text-white font-semibold"></select>
                     </div>
                 </div>
             </div>
@@ -1656,8 +1656,7 @@
                 branchSelector.value = currentUser.branch;
                 branchSelector.disabled = true;
 
-                employeeInput.value = currentUser.name;
-                employeeInput.disabled = true;
+                fillEmployeePicker(currentUser.name);
 
                 btnExportCsv.classList.add('hidden'); // Sales cannot export excel
                 btnManageSales.classList.add('hidden');
@@ -1676,8 +1675,7 @@
                 branchSelector.value = currentUser.branch;
                 branchSelector.disabled = true;
 
-                employeeInput.value = currentUser.name;
-                employeeInput.disabled = false;
+                fillEmployeePicker(currentUser.name);
 
                 btnExportCsv.classList.remove('hidden'); // Manager can export branch CSV
                 const btnReportMgr = document.getElementById('btnMonthlyReport');
@@ -1698,8 +1696,7 @@
                 roleBadge.className = 'text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30';
 
                 branchSelector.disabled = false;
-                employeeInput.value = currentUser.name;
-                employeeInput.disabled = false;
+                fillEmployeePicker(currentUser.name);
 
                 btnExportCsv.classList.remove('hidden');
                 btnManageSales.classList.remove('hidden');
@@ -1997,6 +1994,54 @@
         // ==========================================
         // BRANCH & SETTINGS MANAGEMENT
         // ==========================================
+        // ==========================================
+        // EMPLOYEE PICKER — الموظف المسجل بقى اختيار من الحسابات، مش نص حر.
+        // القيمة اللي بتتحفظ هي اسم الحساب بالحرف، ونفس الاسم ده هو اللي السيرفر بيقارن بيه
+        // لما يحدد السطور المسموح بيها للسيلز.
+        // ==========================================
+        function employeeChoices() {
+            const users = getUsers() || [];
+            if (!currentUser) return users;
+            if (currentUser.role === 'sales') return [currentUser];
+            if (currentUser.role === 'manager') {
+                return users.filter(u => String(u.branch || '') === String(currentUser.branch || ''));
+            }
+            // الماستر: حسابات الفرع المختار فوق، وحسابه هو دايماً موجود
+            const branchSel = document.getElementById('branchSelector');
+            const branch = branchSel ? branchSel.value : '';
+            const inBranch = users.filter(u => String(u.branch || '') === String(branch || ''));
+            const me = users.find(u => u.username === currentUser.username);
+            if (me && !inBranch.some(u => u.username === me.username)) inBranch.unshift(me);
+            return inBranch;
+        }
+
+        function fillEmployeePicker(preferred) {
+            const sel = document.getElementById('employeeInput');
+            if (!sel || !currentUser) return;
+            const keep = String(preferred || sel.value || currentUser.name || '').trim();
+            const seen = {};
+            const push = function (name) {
+                const key = String(name || '').trim();
+                if (!key || seen[key]) return;
+                seen[key] = 1;
+                const opt = document.createElement('option');
+                opt.value = key;
+                opt.textContent = key;
+                sel.appendChild(opt);
+            };
+            sel.innerHTML = '';
+            employeeChoices().forEach(function (u) { push(u.name || u.username); });
+            push(currentUser.name);
+            if (keep) push(keep);
+            sel.value = seen[keep] ? keep : (sel.options[0] ? sel.options[0].value : (currentUser.name || ''));
+            // السيلز مسموح له يسجل باسمه هو بس
+            sel.disabled = (currentUser.role === 'sales');
+        }
+
+        function onBranchChanged() {
+            if (currentUser && currentUser.role === 'master') fillEmployeePicker();
+        }
+
         function loadBranchesIntoSelector() {
             const listStr = getSharedSettings().branches || DEFAULT_BRANCHES;
             const branches = listStr.split(',').map(b => b.trim()).filter(Boolean);
@@ -2011,6 +2056,7 @@
             });
             // ما نضيّعش اختيار المستخدم لو القائمة اتحدّثت وهو شغال
             if (previous && branches.indexOf(previous) > -1) selector.value = previous;
+            if (currentUser && currentUser.role === 'master') fillEmployeePicker();
         }
 
         function setSettingsSaving(on) {
