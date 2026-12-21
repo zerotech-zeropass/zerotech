@@ -3876,7 +3876,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 Swal.fire({ icon: 'error', title: 'غير مصرح', text: 'لا تملك صلاحية تصدير شيت الإكسل.' });
                 return;
             }
-            let recs = (globalRecords || []).filter(canSeeRecord);
+            // نفس اللي في السجل بالظبط: صفوف الطلبات (فك باسورد وغيره) مش معاملات، فمش بتتصدّر.
+            let recs = (globalRecords || []).filter(r => !isApprovalRow(r) && canSeeRecord(r));
             if (currentUser && currentUser.role === 'manager') {
                 recs = recs.filter(r => String(r.branch_name || '') === String(currentUser.branch || ''));
             }
