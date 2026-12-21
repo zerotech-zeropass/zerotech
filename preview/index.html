@@ -2921,6 +2921,15 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
         }
 
+        function cardDate(r) {
+            try {
+                const d = reportRecordDate(r);
+                if (!d) return '';
+                const p = n => String(n).padStart(2, '0');
+                return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+            } catch (e) { return ''; }
+        }
+
         function renderCards(records) {
             const box = document.getElementById('recordsCards');
             if (!box) return;
@@ -2931,7 +2940,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             }
             box.innerHTML = records.map(function (r) {
                 const id = esc(String(r.id));
-                const when = r.created_at ? String(r.created_at).slice(0, 10) : '';
+                const when = cardDate(r);
                 const st = String(r.security_status || 'سليم');
                 const note = r.duplicate_confirm_note ? '<div><span class="text-slate-500">ملاحظات:</span> ' + esc(r.duplicate_confirm_note) + '</div>' : '';
                 const del = (currentUser && currentUser.role === 'master' && !r._pending)
@@ -2941,7 +2950,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                     '<button type="button" onclick="toggleRecordCard(&quot;' + id + '&quot;)" class="w-full text-right p-3.5 flex items-start gap-3 active:bg-slate-800/60">' +
                         '<div class="flex-1 min-w-0 space-y-1.5">' +
                             '<p class="text-[15px] font-bold text-white leading-6 break-words">' + esc(r.customer_name || 'بدون اسم') + '</p>' +
-                            '<p class="text-[11px] text-slate-400 break-words">' + esc(r.device_model || 'بدون موديل') + ' · ' + esc(r.branch_name || '-') + (when ? ' · ' + esc(when) : '') + '</p>' +
+                            '<p class="text-[11px] text-slate-400 break-words">' + esc(r.device_model || 'بدون موديل') + ' · ' + esc(r.branch_name || '-') + (when ? ' · <span dir="ltr">' + esc(when) + '</span>' : '') + '</p>' +
                             '<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ' + recordTone(st) + '">' + esc(st) + '</span>' +
                         '</div>' +
                         '<span class="text-slate-500 text-base leading-none mt-1" id="chev-' + id + '">▾</span>' +
@@ -2951,8 +2960,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                         '<div><span class="text-slate-500">الرقم القومي:</span> <span class="font-mono">' + esc(r.national_id || '-') + '</span></div>' +
                         '<div><span class="text-slate-500">الماك:</span> <span class="font-mono">' + esc(r.mac_address || '-') + '</span></div>' +
                         '<div><span class="text-slate-500">السيريال:</span> <span class="font-mono">' + esc(r.serial_number || '-') + '</span></div>' +
-                        '<div><span class="text-slate-500">وقت الجهاز:</span> ' + esc(r.device_time || '-') + '</div>' +
-                        '<div><span class="text-slate-500">تاريخ التسجيل:</span> ' + esc(r.created_at || '-') + '</div>' +
+                        '<div><span class="text-slate-500">وقت الجهاز:</span> <span dir="ltr">' + esc(r.device_time || '-') + '</span></div>' +
+                        '<div><span class="text-slate-500">تاريخ التسجيل:</span> <span dir="ltr">' + esc(when || '-') + '</span></div>' +
                         note + del +
                     '</div>' +
                 '</div>';
