@@ -483,6 +483,11 @@
                     <p class="text-xs text-slate-400" id="tableFilterSubtext">تحديث فوري للسجلات المسجلة</p>
                 </div>
                 <div class="flex items-center gap-2">
+                    <!-- View switch: cards are the default, the table is one tap away and the choice is kept on the device -->
+                    <div class="flex items-center rounded-xl bg-slate-800 p-0.5" role="group" aria-label="طريقة عرض السجل">
+                        <button type="button" id="viewBtnCards" onclick="setRecordsView('cards')" class="px-3 py-1 rounded-lg text-xs font-bold transition">كروت</button>
+                        <button type="button" id="viewBtnTable" onclick="setRecordsView('table')" class="px-3 py-1 rounded-lg text-xs font-bold transition">جدول</button>
+                    </div>
                     <button onclick="refreshLiveFeed(true)" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-300 transition flex items-center gap-1.5">
                         <span>🔄 تحديث</span>
                     </button>
@@ -509,11 +514,11 @@
                 </div>
             </div>
 
-            <!-- Card list (prototype): the phone view of the records -->
-            <div id="recordsCards" class="md:hidden space-y-2"></div>
+            <!-- Card list: the default view on every screen, one column on a phone up to three on a wide desktop -->
+            <div id="recordsCards" class="grid gap-2 grid-cols-1 md:grid-cols-2 xl:grid-cols-3"></div>
 
-            <!-- Table Container -->
-            <div class="hidden md:block overflow-x-auto rounded-2xl border border-slate-800">
+            <!-- Table Container (hidden until «جدول» is chosen) -->
+            <div id="recordsTableWrap" class="hidden overflow-x-auto rounded-2xl border border-slate-800">
                 <table class="w-full text-right text-xs">
                     <thead class="bg-slate-900/80 text-slate-400 font-bold uppercase tracking-wider">
                         <tr>
@@ -2928,12 +2933,36 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             } catch (e) { return ''; }
         }
 
+        // طريقة عرض السجل: كروت (الافتراضي) أو جدول. الاختيار بيتحفظ على الجهاز.
+        function recordsView() {
+            try { return localStorage.getItem('records_view') === 'table' ? 'table' : 'cards'; } catch (e) { return 'cards'; }
+        }
+
+        function applyRecordsView() {
+            const v = recordsView();
+            const cards = document.getElementById('recordsCards');
+            const wrap = document.getElementById('recordsTableWrap');
+            if (cards) cards.style.display = (v === 'cards') ? '' : 'none';
+            if (wrap) wrap.style.display = (v === 'table') ? '' : 'none';
+            const bc = document.getElementById('viewBtnCards');
+            const bt = document.getElementById('viewBtnTable');
+            const on = 'px-3 py-1 rounded-lg text-xs font-bold transition bg-indigo-600 text-white';
+            const off = 'px-3 py-1 rounded-lg text-xs font-bold transition text-slate-400 hover:text-slate-200';
+            if (bc) bc.className = v === 'cards' ? on : off;
+            if (bt) bt.className = v === 'table' ? on : off;
+        }
+
+        function setRecordsView(v) {
+            try { localStorage.setItem('records_view', v === 'table' ? 'table' : 'cards'); } catch (e) { }
+            applyRecordsView();
+        }
+
         function renderCards(records) {
             const box = document.getElementById('recordsCards');
             if (!box) return;
             if (!records || records.length === 0) {
                 const msg = readErrorActive() ? 'السجل مش متحمّل — السبب في الرسالة فوق.' : 'لا توجد معاملات لعرضها.';
-                box.innerHTML = '<div class="rounded-2xl border border-slate-800 bg-slate-900/40 p-6 text-center text-xs text-slate-400">' + msg + '</div>';
+                box.innerHTML = '<div class="md:col-span-2 xl:col-span-3 rounded-2xl border border-slate-800 bg-slate-900/40 p-6 text-center text-xs text-slate-400">' + msg + '</div>';
                 return;
             }
             box.innerHTML = records.map(function (r) {
@@ -2977,6 +3006,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
 
         function renderTable(records) {
             renderCards(records);
+            applyRecordsView();
             const tbody = document.getElementById('recordsTableBody');
             if (!records || records.length === 0) {
                 let emptyMsg = readErrorActive()
