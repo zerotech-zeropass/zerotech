@@ -1,5 +1,5 @@
 /* ZeroPass service worker: installable app + offline start screen. */
-const CACHE = 'zeropass-v6';
+const CACHE = 'zeropass-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 const CDN = [
   'https://cdn.tailwindcss.com',
@@ -50,7 +50,9 @@ self.addEventListener('fetch', event => {
     if (req.mode === 'navigate') {
       event.respondWith((async () => {
         try {
-          const fresh = await fetch(req);
+          // دايماً من الشبكة، ومش من كاش المتصفح: GitHub Pages بيدّي max-age،
+          // فمن غير no-store الموبايل ممكن يفضل يوري النسخة القديمة بعد النشر.
+          const fresh = await fetch(new Request(req, { cache: 'no-store' }));
           const cache = await caches.open(CACHE);
           cache.put('./index.html', fresh.clone());
           return fresh;
