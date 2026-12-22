@@ -2537,6 +2537,23 @@
             });
             // ما نضيّعش اختيار المستخدم لو القائمة اتحدّثت وهو شغال
             if (previous && branches.indexOf(previous) > -1) selector.value = previous;
+
+            // حساب الفرع الواحد: فرعه لازم يكون موجود في القائمة ومختار، مهما كان اللي قبل كده
+            // على الجهاز ده (كان ممكن يفضل على فرع حساب تاني اتسجل قبله).
+            if (currentUser && (currentUser.role === 'manager' || currentUser.role === 'sales')) {
+                const want = String(currentUser.branch || '');
+                if (want) {
+                    const has = [].some.call(selector.options, function (o) { return o.value === want; });
+                    if (!has) {
+                        const opt = document.createElement('option');
+                        opt.value = want;
+                        opt.textContent = want;
+                        selector.appendChild(opt);
+                    }
+                    selector.value = want;
+                    selector.disabled = true;
+                }
+            }
             if (currentUser && currentUser.role === 'master') fillEmployeePicker();
         }
 
