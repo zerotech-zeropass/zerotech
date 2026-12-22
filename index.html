@@ -3390,8 +3390,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         }
 
         function renderFilteredTable(records) {
-            // Approval-flow rows are shown in the approval queue / rep status panel, not in the transactions table
-            records = (records || []).filter(r => !isApprovalRow(r));
+            // سطور طلبات الموافقة بس هي اللي بتختفي من الجدول؛ المعاملة المكتملة بتفضل ظاهرة
+            // حتى لو ملاحظاتها فيها تاج ZPREQ من مسار الموافقة القديم.
+            records = (records || []).filter(r => !isRequestStatusRow(r));
 
             const branchMatch = r => canSeeRecord(r);
 

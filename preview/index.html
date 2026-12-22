@@ -3656,7 +3656,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             // والباقي (موافقة/رفض/إلغاء) بيفضل في لوحة الطلبات وبس.
             const reqIndex = buildRequestIndex(records || []);
             records = (records || []).filter(function (r) {
-                if (!isApprovalRow(r)) return true;
+                // التمييز بحالة السطر: المعاملة المكتملة بيفضل في ملاحظاتها تاج ZPREQ من
+                // مسار الموافقة القديم، ولو استبعدناها بالتاج كانت اختفت من السجل.
+                if (!isRequestStatusRow(r)) return true;
                 if (requestKindOf(r) !== 'pending') return false;
                 const entry = reqIndex.get(requestTokenOf(r));
                 return !(entry && entry.decision);
@@ -3745,7 +3747,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 const key = esc(cardDomKey(r.id, r.mac_address, idx));
                 const when = cardDate(r);
                 const st = String(r.security_status || 'سليم');
-                const isReq = isApprovalRow(r);
+                const isReq = isRequestStatusRow(r);
                 const reqMeta = isReq ? parseRequestNote(r.duplicate_confirm_note) : null;
                 const stText = isReq ? 'بانتظار موافقة الماستر' : st;
                 const stTone = isReq ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : recordTone(st);
@@ -3813,7 +3815,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             }
 
             tbody.innerHTML = records.map(r => {
-                const isReq = isApprovalRow(r);
+                const isReq = isRequestStatusRow(r);
                 const reqMeta = isReq ? parseRequestNote(r.duplicate_confirm_note) : null;
                 let badgeClass = 'bg-slate-800 text-slate-300';
                 const st = isReq ? 'بانتظار موافقة الماستر' : String(r.security_status || '');
