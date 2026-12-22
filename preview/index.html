@@ -2228,9 +2228,11 @@
                 if (names.length) {
                     free.classList.add('hidden');
                     free.value = '';
+                    sel.classList.remove('hidden');
                 } else {
                     free.classList.remove('hidden');
                     if (!free.value) free.value = currentUser.name || '';
+                    sel.classList.add('hidden');
                 }
             }
             const hint = document.getElementById('empPickerHint');
