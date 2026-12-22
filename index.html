@@ -3713,6 +3713,13 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         // السطر اللي مفيهوش اسم حقيقي ولا رقم قومي مبيتحسبش عميل، وبيتعدّ لوحده.
         const REPORT_PLACEHOLDER_NAMES = { '\u2014': 1, '-': 1, '\u2013': 1, 'بدون اسم': 1, 'بدون': 1, 'غير معروف': 1, 'unknown': 1, 'n/a': 1 };
 
+        // سطر طلب موافقة بيتعرف من حالته: دي الحالات اللي بيكتبها مسار الطلبات بس.
+        function isRequestStatusRow(rec) {
+            const st = String((rec && rec.security_status) || '');
+            return st.indexOf('طلب موافقة') > -1 || st.indexOf('موافقة الماستر') > -1 ||
+                st.indexOf('مرفوض') > -1 || st.indexOf('ملغي') > -1;
+        }
+
         function reportCustomerKey(r) {
             const nid = String(r.national_id || '').trim();
             if (nid) return 'n:' + nid;
@@ -3746,7 +3753,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             const month = String(opts.month || '');
             const branch = String(opts.branch || '');
             const configured = (opts.branches || []).filter(Boolean);
-            const list = (records || []).filter(function (r) { return r && !r._pending; });
+            // سطور طلبات الموافقة (معلّق/موافقة/رفض/ملغي) مش معاملات: مبتتحسبش في التقرير.
+            const list = (records || []).filter(function (r) { return r && !r._pending && !isRequestStatusRow(r); });
 
             const dated = [];
             const firstSeen = {};
