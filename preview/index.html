@@ -333,9 +333,9 @@
                 <div id="slotWrap-dev" class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-violet-500/25 shadow-sm hover:border-violet-500/40 transition">
                     <div class="flex items-center justify-between">
                         <label class="block text-xs font-bold text-violet-300">
-                            📺 2. شاشة استرداد الباسورد
+                            📺 2. شاشة استرداد الباسورد (الماك)
                         </label>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-200 font-bold">مطلوب</span>
+                        <span id="slot2Req" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-700/70 text-slate-300 font-bold">اختياري</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -358,7 +358,7 @@
                             <div class="w-7 h-7 rounded-lg bg-violet-500/15 text-violet-400 flex items-center justify-center text-lg mx-auto group-hover:scale-110 transition">
                                 🖥️
                             </div>
-                            <p class="text-xs font-bold text-slate-200">اضغط لفتح المعرض أو اسحب هنا</p>
+                            <p id="devPlaceholderText" class="text-xs font-bold text-slate-200">صور الشاشة لو معاك، أو سيبها فاضية</p>
                         </div>
                         <div id="devPreviewContainer" class="hidden flex flex-col items-center gap-1.5 w-full">
                             <img id="devPreviewImg" class="max-h-24 rounded-lg object-contain shadow border border-slate-700" alt="معاينة الشاشة">
@@ -376,7 +376,7 @@
                         <label class="block text-xs font-bold text-amber-300">
                             🏷️ 3. استيكر السيريال والموديل
                         </label>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-bold">مطلوب</span>
+                        <span id="slot3Req" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-700/70 text-slate-300 font-bold">اختياري</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -399,7 +399,7 @@
                             <div class="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center text-lg mx-auto group-hover:scale-110 transition">
                                 🏷️
                             </div>
-                            <p class="text-xs font-bold text-slate-200">اضغط لفتح المعرض أو اسحب هنا</p>
+                            <p id="snPlaceholderText" class="text-xs font-bold text-slate-200">صور الاستيكر لو معاك، أو سيبها فاضية</p>
                         </div>
                         <div id="snPreviewContainer" class="hidden flex flex-col items-center gap-1.5 w-full">
                             <img id="snPreviewImg" class="max-h-24 rounded-lg object-contain shadow border border-slate-700" alt="معاينة استيكر السيريال">
@@ -435,16 +435,16 @@
         <div id="repRequestPanel" class="hidden rounded-3xl shadow-2xl border p-5 md:p-6"></div>
 
         <!-- Middle Section: Extracted Data Review & Editable Fields -->
-        <div id="reviewSection" class="hidden glass-card p-5 md:p-8 rounded-3xl shadow-2xl space-y-6">
+        <div id="reviewSection" class="glass-card p-5 md:p-8 rounded-3xl shadow-2xl space-y-6">
             <div class="flex items-center justify-between pb-4 border-b border-slate-800">
                 <div>
                     <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2">
-                        <span>📝 خطوة 2: مراجعة البيانات وتأكيد الحفظ</span>
+                        <span>📝 خطوة 2: بيانات المعاملة</span>
                     </h2>
-                    <p class="text-xs text-slate-400">يمكنك تعديل أي حقل يدوياً إذا لزم الأمر قبل الإدخال النهائي في الإكسل</p>
+                    <p class="text-xs text-slate-400">اكتب اللي مش مقروء بإيدك من الأول، أو خلّي الفحص يقراه من الصور. راجع الأرقام قبل الحفظ.</p>
                 </div>
                 <div class="px-3 py-1 rounded-xl bg-indigo-500/10 text-indigo-300 text-xs font-bold border border-indigo-500/20">
-                    مستخرج بواسطة AI 100%
+                    كتابة بإيدك أو بالفحص
                 </div>
             </div>
 
@@ -2847,9 +2847,7 @@
             renderUnclearHint([]);
             markMissingInputs();
             updateSlotStates();
-            document.getElementById('reviewSection').classList.add('hidden');
             document.getElementById('securityBanner').classList.add('hidden');
-            if (evidenceScenario === 'none') document.getElementById('reviewSection').classList.remove('hidden');
         }
 
         // ==========================================
@@ -2953,6 +2951,13 @@
         let evidenceScenario = 'invoice';
         let slotState = { id: null, dev: null, sn: null };
 
+        // هل نمنع الحفظ لو الماك والسيريال الاتنين فاضيين؟
+        // الافتراضي: آه — المعاملة بتتحول لطلب موافقة الماستر.
+        // عشان تسمح بالحفظ من غيرهم: localStorage.setItem('p4_require_device_ids','off') وبعدين تحديث الصفحة.
+        function requireDeviceIds() {
+            try { return localStorage.getItem('p4_require_device_ids') !== 'off'; } catch (e) { return true; }
+        }
+
         function setEvidenceScenario(s) {
             evidenceScenario = (s === 'card' || s === 'none') ? s : 'invoice';
             const show = function (id, on) {
@@ -2975,9 +2980,10 @@
                 }
             });
 
+            // مكان الشاشة والاستيكر موجودين في الحالتين: تصورهم لو معاك، أو تسيبهم فاضيين.
             show('slotWrap-id', evidenceScenario !== 'none');
-            show('slotWrap-dev', evidenceScenario === 'invoice');
-            show('slotWrap-sn', evidenceScenario === 'invoice');
+            show('slotWrap-dev', evidenceScenario !== 'none');
+            show('slotWrap-sn', evidenceScenario !== 'none');
             show('analyzeRow', evidenceScenario !== 'none');
             show('noProofNote', evidenceScenario === 'none');
             show('custNameReq', evidenceScenario === 'none');
@@ -2992,11 +2998,9 @@
             const bl = document.getElementById('btnSaveLabel');
             if (bl) bl.textContent = evidenceScenario === 'none' ? '📨 سجّل وابعت للموافقة' : '💾 احفظ المعاملة';
 
-            // بدون إثبات: الحقول هي الشاشة، فتظهر فوراً من غير فحص صور.
+            // حقول البيانات مفتوحة من أول الشاشة في كل الحالات، مش مستنية الفحص.
             const rs = document.getElementById('reviewSection');
-            if (rs) {
-                if (evidenceScenario === 'none') rs.classList.remove('hidden');
-            }
+            if (rs) rs.classList.remove('hidden');
             updateSlotStates();
         }
 
@@ -3070,7 +3074,7 @@
                 Swal.fire({
                     icon: 'warning',
                     title: 'لا توجد صور لفحصها',
-                    text: 'أضف صورة واحدة على الأقل: شاشة استرداد الباسورد (الماك)، استيكر السيريال، أو بطاقة الرقم القومي.',
+                    text: 'مفيش صور مضافة. تقدر تكتب الماك والسيريال والموديل بإيدك في الخانات تحت، أو تضيف صورة وتفحصها.',
                     confirmButtonText: 'حسناً'
                 });
                 return;
@@ -4888,8 +4892,10 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 if (!v.customer_name) missing.push('اسم العميل');
                 if (!v.national_id) missing.push('الرقم القومي');
             }
-            if (!v.mac_address) missing.push('عنوان الماك');
-            if (!v.serial_number) missing.push('سيريال الجهاز (S/N)');
+            if (requireDeviceIds()) {
+                if (!v.mac_address) missing.push('عنوان الماك');
+                if (!v.serial_number) missing.push('سيريال الجهاز (S/N)');
+            }
             if (!v.device_model) missing.push('موديل الجهاز');
             if (evidenceScenario === 'none') missing.push('إثبات المعاملة (فاتورة أو صورة بطاقة)');
             return missing;
