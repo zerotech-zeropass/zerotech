@@ -1732,9 +1732,11 @@
                 fillEmployeePicker(currentUser.name);
 
                 btnExportCsv.classList.add('hidden'); // Sales cannot export excel
+                btnExportCsv.style.display = 'none';
                 btnManageSales.classList.add('hidden');
+                btnManageSales.style.display = 'none';
                 const btnEmpSales = document.getElementById('btnManageEmployees');
-                if (btnEmpSales) btnEmpSales.classList.add('hidden');
+                if (btnEmpSales) { btnEmpSales.classList.add('hidden'); btnEmpSales.style.display = 'none'; }
                 btnWhatsappConfig.classList.add('hidden');
                 masterWhatsappBanner.classList.add('hidden');
                 btnSettings.classList.add('hidden');
@@ -1756,8 +1758,9 @@
                 const btnReportMgr = document.getElementById('btnMonthlyReport');
                 if (btnReportMgr) btnReportMgr.classList.remove('hidden');
                 btnManageSales.classList.add('hidden'); // حسابات السيلز اتشالت: الفرع بقى حساب واحد
+                btnManageSales.style.display = 'none';
                 const btnEmpMgr = document.getElementById('btnManageEmployees');
-                if (btnEmpMgr) btnEmpMgr.classList.remove('hidden');
+                if (btnEmpMgr) { btnEmpMgr.classList.remove('hidden'); btnEmpMgr.style.display = ''; }
 
                 btnWhatsappConfig.classList.add('hidden');
                 masterWhatsappBanner.classList.add('hidden');
@@ -1780,7 +1783,7 @@
                 if (btnReportMaster) btnReportMaster.classList.remove('hidden');
                 if (btnManageUsersText) btnManageUsersText.textContent = '👥 إدارة كل المستخدمين';
                 const btnEmpMaster = document.getElementById('btnManageEmployees');
-                if (btnEmpMaster) btnEmpMaster.classList.remove('hidden');
+                if (btnEmpMaster) { btnEmpMaster.classList.remove('hidden'); btnEmpMaster.style.display = ''; }
                 
                 // Visible WhatsApp Management for Master
                 btnWhatsappConfig.classList.remove('hidden');
