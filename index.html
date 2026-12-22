@@ -2967,10 +2967,10 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 box.innerHTML = '<div class="md:col-span-2 xl:col-span-3 rounded-2xl border border-slate-800 bg-slate-900/40 p-6 text-center text-xs text-slate-400">' + msg + '</div>';
                 return;
             }
-            box.innerHTML = records.map(function (r) {
+            box.innerHTML = records.map(function (r, idx) {
                 const id = esc(String(r.id));
                 const macAttr = esc(String(r.mac_address || ''));
-                const key = esc(cardDomKey(r.id, r.mac_address));
+                const key = esc(cardDomKey(r.id, r.mac_address, idx));
                 const when = cardDate(r);
                 const st = String(r.security_status || 'سليم');
                 const note = r.duplicate_confirm_note ? '<div><span class="text-slate-500">ملاحظات:</span> ' + esc(r.duplicate_confirm_note) + '</div>' : '';
@@ -2978,7 +2978,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                     ? '<button onclick="confirmDeleteRecord(&quot;' + id + '&quot;,&quot;' + esc(String(r.mac_address || '')) + '&quot;)" class="mt-2 w-full min-h-[44px] rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-bold">🗑️ حذف المعاملة</button>'
                     : '';
                 return '<div class="rounded-2xl bg-slate-900/60 border border-slate-700/60 overflow-hidden" data-card="' + key + '" data-id="' + id + '" data-mac="' + macAttr + '">' +
-                    '<button type="button" onclick="toggleRecordCard(&quot;' + id + '&quot;,&quot;' + macAttr + '&quot;)" class="w-full text-right p-3.5 flex items-start gap-3 active:bg-slate-800/60">' +
+                    '<button type="button" onclick="toggleRecordCard(&quot;' + id + '&quot;,&quot;' + macAttr + '&quot;,' + idx + ')" class="w-full text-right p-3.5 flex items-start gap-3 active:bg-slate-800/60">' +
                         '<div class="flex-1 min-w-0 space-y-1.5">' +
                             '<p class="text-[15px] font-bold text-white leading-6 break-words">' + esc(r.customer_name || 'بدون اسم') + '</p>' +
                             '<p class="text-[11px] text-slate-400 break-words">' + esc(r.device_model || 'بدون موديل') + ' · ' + esc(r.branch_name || '-') + (when ? ' · <span dir="ltr">' + esc(when) + '</span>' : '') + '</p>' +
@@ -3001,12 +3001,13 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
 
         // مفتاح الكارت في الـ DOM = الرقم + الماك. الرقم لوحده مش كفاية،
         // لأن عنده معاملتين بنفس الرقم في فرعين، وكان بيفتح الكارت الغلط.
-        function cardDomKey(id, mac) {
-            return String(id) + '-' + String(mac || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+        // الترتيب في آخر المفتاح بيمنع أي تعارض لو سطرين بنفس الرقم ومفيش ماك لأي منهم.
+        function cardDomKey(id, mac, idx) {
+            return String(id) + '-' + String(mac || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') + '-' + (idx === undefined ? 0 : idx);
         }
 
-        function toggleRecordCard(id, mac) {
-            const key = cardDomKey(id, mac);
+        function toggleRecordCard(id, mac, idx) {
+            const key = cardDomKey(id, mac, idx);
             const body = document.getElementById('card-body-' + key);
             const chev = document.getElementById('chev-' + key);
             if (!body) return;
