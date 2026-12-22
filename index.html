@@ -3709,11 +3709,17 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             return reportParseDate(r.created_at);
         }
 
+        // الاسم اللي بيتحط مكان الاسم الفاضي (شرطة أو «بدون اسم») مش عميل:
+        // السطر اللي مفيهوش اسم حقيقي ولا رقم قومي مبيتحسبش عميل، وبيتعدّ لوحده.
+        const REPORT_PLACEHOLDER_NAMES = { '\u2014': 1, '-': 1, '\u2013': 1, 'بدون اسم': 1, 'بدون': 1, 'غير معروف': 1, 'unknown': 1, 'n/a': 1 };
+
         function reportCustomerKey(r) {
             const nid = String(r.national_id || '').trim();
             if (nid) return 'n:' + nid;
             const name = String(r.customer_name || '').replace(/\s+/g, ' ').trim().toLowerCase();
-            return name ? 'c:' + name : '';
+            if (!name) return '';
+            if (REPORT_PLACEHOLDER_NAMES[name]) return '';
+            return 'c:' + name;
         }
 
         function reportSerialOk(v) {
@@ -3762,7 +3768,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             const byEmployee = {}, byEmployeeBranch = {}, byEmployeeCust = {};
             const byModel = {}, byModelCust = {};
             const byDay = {};
-            let dupCount = 0, alertCount = 0, noSerial = 0;
+            let dupCount = 0, alertCount = 0, noSerial = 0, noCustomer = 0;
 
             rows.forEach(function (x) {
                 const r = x.r;
@@ -3786,6 +3792,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
 
                 bump(byDay, x.d.getFullYear() + '-' + ('0' + (x.d.getMonth() + 1)).slice(-2) + '-' + ('0' + x.d.getDate()).slice(-2));
 
+                if (!ck) noCustomer++;
                 if (st.indexOf('مكرر') > -1 || st.indexOf('تكرار') > -1) dupCount++;
                 if (st.indexOf('خطر') > -1 || st.indexOf('أمني') > -1 || st.indexOf('امني') > -1) alertCount++;
                 if (!reportSerialOk(r.serial_number)) noSerial++;
@@ -3867,7 +3874,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                     models: modelRows.length,
                     dupCount: dupCount,
                     alertCount: alertCount,
-                    noSerial: noSerial
+                    noSerial: noSerial,
+                    noCustomer: noCustomer
                 },
                 byBranch: branchRows,
                 byEmployee: employeeRows,
@@ -4089,6 +4097,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 ['عدد العملاء (بالرقم القومي)', t.customers],
                 ['عملاء جداد الشهر ده', t.newCustomers],
                 ['عملاء عندهم سجل قديم', t.repeatCustomers],
+                ['معاملات من غير اسم عميل مسجل', t.noCustomer],
                 ['عدد الفروع اللي فيها معاملات', t.branches],
                 ['عدد الموظفين اللي سجلوا', t.people],
                 ['عدد الموديلات', t.models],
@@ -4222,7 +4231,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 list('أعلى الموظفين', rep.topEmployees.slice(0, 3), function (x) { return x.name + (x.branch ? ' | ' + x.branch : ''); }, function (x) { return x.records; }) +
                 list('أعلى الموديلات', rep.topModels.slice(0, 3), function (x) { return x.model; }, function (x) { return x.records; });
 
-            note.textContent = 'الأرقام دي محسوبة من ' + num((globalRecords || []).filter(canSeeRecord).length) + ' سطر في السجل المتاح لحسابك، والشهر بيتحسب بتوقيت القاهرة. عميل جديد = أول معاملة ليه في السجل ده كانت الشهر المختار.';
+            note.textContent = 'الأرقام دي محسوبة من ' + num((globalRecords || []).filter(canSeeRecord).length) + ' سطر في السجل المتاح لحسابك، والشهر بيتحسب بتوقيت القاهرة. عميل جديد = أول معاملة ليه في السجل ده كانت الشهر المختار.'
+                + (t.noCustomer ? ' | ' + num(t.noCustomer) + ' معاملة من غير اسم عميل مسجل (مش داخلة في عدد العملاء).' : '');
         }
 
         function downloadMonthlyReportExcel() {
@@ -4370,7 +4380,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             x.textAlign = 'left';
             x.fillStyle = '#64748b';
             x.font = '600 22px Cairo, sans-serif';
-            x.fillText('تكرار: ' + num(t.dupCount) + '  •  تحذير أمني: ' + num(t.alertCount), PAD, H - 40);
+            x.fillText('تكرار: ' + num(t.dupCount) + '  •  تحذير أمني: ' + num(t.alertCount) + '  •  بدون اسم عميل: ' + num(t.noCustomer), PAD, H - 40);
 
             return await new Promise(function (resolve, reject) {
                 c.toBlob(function (b) { b ? resolve(b) : reject(new Error('toBlob failed')); }, 'image/png');
