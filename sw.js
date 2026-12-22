@@ -1,10 +1,11 @@
 /* ZeroPass service worker: installable app + offline start screen. */
-const CACHE = 'zeropass-v16';
+const CACHE = 'zeropass-v17';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png?v=2', './icon-512.png?v=2', './icon-maskable-512.png?v=2', './apple-touch-icon.png?v=2', './favicon-32.png?v=2'];
 const CDN = [
   'https://cdn.tailwindcss.com',
   'https://cdn.jsdelivr.net/npm/sweetalert2@11',
-  'https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap'
+  'https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap',
+  'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'
 ];
 
 const OFFLINE_HTML = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">

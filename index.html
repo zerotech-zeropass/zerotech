@@ -18,6 +18,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- SweetAlert2 -->
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <!-- SheetJS: قراءة ملف الأسماء اللي بيترفع (.xlsx) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!-- Google Cairo Font -->
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
     <style>
@@ -151,6 +153,11 @@
                 <span id="btnManageUsersText">👥 إدارة المستخدمين</span>
             </button>
 
+            <!-- Employees of the branch (Manager & Master) -->
+            <button id="btnManageEmployees" onclick="openEmployeesModal()" class="hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/40 text-emerald-200 text-xs font-bold transition">
+                <span>👥 موظفو الفرع</span>
+            </button>
+
             <!-- Passwords (For Master Only) -->
             <button id="btnPasswords" onclick="openPasswordsModal()" class="hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-amber-600/30 hover:bg-amber-600/50 border border-amber-500/40 text-amber-200 text-xs font-bold transition">
                 <span>👤 الحسابات</span>
@@ -235,6 +242,7 @@
                     <div>
                         <label class="block text-[11px] text-slate-400 mb-0.5">الموظف المسجل:</label>
                         <select id="employeeInput" class="glass-input text-xs md:text-sm px-3 py-2 rounded-xl w-40 md:w-52 text-white font-semibold"></select>
+                        <div id="empPickerHint" class="hidden mt-1 text-[10px] leading-relaxed text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2 py-1"></div>
                     </div>
                 </div>
             </div>
@@ -578,6 +586,54 @@
                 <button onclick="shareMonthlyReportImage()" class="flex-1 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-bold">🖼️ صورة ملخصة</button>
             </div>
             <p id="reportNote" class="text-[10px] text-slate-500 leading-relaxed"></p>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 4b. EMPLOYEES MODAL (branch staff names) -->
+    <!-- ========================================== -->
+    <div id="employeesModal" class="hidden fixed inset-0 z-50 flex items-start md:items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
+        <div class="glass-card max-w-2xl w-full p-5 md:p-7 rounded-3xl shadow-2xl border border-emerald-500/30 space-y-4 my-6">
+            <div class="flex items-start justify-between pb-3 border-b border-slate-800">
+                <div>
+                    <h3 class="text-lg font-bold text-white flex items-center gap-2"><span>👥 موظفو الفرع</span></h3>
+                    <p class="text-xs text-emerald-300 mt-0.5" id="empModalSubtitle">الأسماء اللي الموظف بيختار منها وقت التسجيل</p>
+                </div>
+                <button onclick="closeEmployeesModal()" class="text-slate-400 hover:text-white text-xl">✕</button>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <label class="text-[11px] text-slate-400">الفرع:</label>
+                <select id="empBranchSelect" onchange="renderEmployeesModal()" class="hidden glass-input px-3 py-1.5 rounded-xl text-xs text-white"></select>
+                <span id="empBranchFixed" class="text-xs font-bold text-white"></span>
+            </div>
+
+            <p id="empServerNote" class="hidden text-[11px] leading-relaxed rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 p-2.5"></p>
+
+            <div class="flex gap-2">
+                <input id="empNewName" type="text" placeholder="اسم الموظف" onkeydown="if(event.key==='Enter'){event.preventDefault();addEmployeeName();}" class="flex-1 glass-input px-3 py-2 rounded-xl text-xs text-white">
+                <button type="button" onclick="addEmployeeName()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">إضافة</button>
+            </div>
+
+            <div id="empList" class="space-y-1.5 max-h-64 overflow-y-auto"></div>
+
+            <div class="rounded-2xl border border-slate-800 bg-slate-900/40 p-3 space-y-2">
+                <p class="text-xs font-bold text-slate-200">📥 رفع ملف أسماء (Excel أو CSV)</p>
+                <p class="text-[10px] text-slate-400 leading-relaxed">اسم في كل سطر، أو عمودين: الاسم والفرع. لو الملف فيه عمود فرع، هو اللي بيتّبع.</p>
+                <label class="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold cursor-pointer border border-slate-700">
+                    <span>📄 اختر ملف الأسماء</span>
+                    <input id="empImportFile" type="file" accept=".xlsx,.xls,.csv,.txt" onchange="readEmployeeFile(this)" class="hidden">
+                </label>
+                <p id="empImportFileName" class="text-[10px] text-slate-400 text-center"></p>
+                <textarea id="empImportText" rows="3" placeholder="أو الصق الأسماء هنا، اسم في كل سطر" class="w-full glass-input px-3 py-2 rounded-xl text-xs text-white"></textarea>
+                <button type="button" onclick="previewEmployeeImport()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold">معاينة قبل الحفظ</button>
+                <div id="empImportPreview" class="space-y-2"></div>
+            </div>
+
+            <div class="flex gap-2 pt-1">
+                <button type="button" onclick="changeOwnPassword()" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold">🔑 تغيير كلمة مروري</button>
+                <button type="button" onclick="closeEmployeesModal()" class="flex-1 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">تم</button>
+            </div>
         </div>
     </div>
 
@@ -1687,8 +1743,9 @@
                 btnExportCsv.classList.remove('hidden'); // Manager can export branch CSV
                 const btnReportMgr = document.getElementById('btnMonthlyReport');
                 if (btnReportMgr) btnReportMgr.classList.remove('hidden');
-                btnManageSales.classList.remove('hidden');
-                if (btnManageUsersText) btnManageUsersText.textContent = '👥 إدارة موظفي السيلز بالفرع';
+                btnManageSales.classList.add('hidden'); // حسابات السيلز اتشالت: الفرع بقى حساب واحد
+                const btnEmpMgr = document.getElementById('btnManageEmployees');
+                if (btnEmpMgr) btnEmpMgr.classList.remove('hidden');
 
                 btnWhatsappConfig.classList.add('hidden');
                 masterWhatsappBanner.classList.add('hidden');
@@ -1710,6 +1767,8 @@
                 const btnReportMaster = document.getElementById('btnMonthlyReport');
                 if (btnReportMaster) btnReportMaster.classList.remove('hidden');
                 if (btnManageUsersText) btnManageUsersText.textContent = '👥 إدارة كل المستخدمين';
+                const btnEmpMaster = document.getElementById('btnManageEmployees');
+                if (btnEmpMaster) btnEmpMaster.classList.remove('hidden');
                 
                 // Visible WhatsApp Management for Master
                 btnWhatsappConfig.classList.remove('hidden');
@@ -1726,6 +1785,13 @@
             }
 
             renderApprovalsQueue();
+
+            // أسماء الموظفين من الخادم (أو الكاش لو الخادم لسه قديم) وبعدها نحدّث القائمة
+            loadEmployeesFromServer().then(function () {
+                fillEmployeePicker();
+                const modal = document.getElementById('employeesModal');
+                if (modal && !modal.classList.contains('hidden')) renderEmployeesModal();
+            });
         }
 
         async function openManageSalesModal() {
@@ -2022,13 +2088,100 @@
             return inBranch;
         }
 
+        // ==========================================
+        // EMPLOYEES PER BRANCH — أسماء الموظفين اللي بيتختار منها وقت التسجيل.
+        // المصدر: تبويب «الموظفين» على الخادم (نسخة ٩). لحد ما يتم التحديث، الكاش على الجهاز
+        // هو اللي شغال، وبنقول للمستخدم كده بوضوح على الشاشة.
+        // ==========================================
+        const EMPLOYEES_CACHE_KEY = 'branch_employees_v1';
+        let serverEmployeesOk = false;
+
+        function employeesMap() {
+            try { return JSON.parse(localStorage.getItem(EMPLOYEES_CACHE_KEY) || '{}') || {}; } catch (e) { return {}; }
+        }
+
+        function saveEmployeesMap(map) {
+            try { localStorage.setItem(EMPLOYEES_CACHE_KEY, JSON.stringify(map || {})); } catch (e) { }
+        }
+
+        function employeesOf(branch) {
+            const map = employeesMap();
+            return (map[String(branch || '').trim()] || []).slice();
+        }
+
+        function knownBranches() {
+            return String(getSharedSettings().branches || '').split(',').map(function (b) { return b.trim(); }).filter(Boolean);
+        }
+
+        async function loadEmployeesFromServer() {
+            if (!webhookUrl()) return null;
+            try {
+                const base = webhookUrl();
+                const res = await fetch(base + (base.indexOf('?') > -1 ? '&' : '?') + 'action=employees&t=' + Date.now());
+                const data = await res.json();
+                if (data && data.status === 'success' && Array.isArray(data.employees)) {
+                    const map = {};
+                    data.employees.forEach(function (e) {
+                        const b = String(e.branch || '').trim();
+                        const n = String(e.name || '').trim();
+                        if (!b || !n) return;
+                        (map[b] = map[b] || []).push(n);
+                    });
+                    saveEmployeesMap(map);
+                    serverEmployeesOk = true;
+                    return map;
+                }
+                if (data && data.error === 'unsupported_action') serverEmployeesOk = false;
+            } catch (e) { /* من غير نت: الكاش المحلي شغال */ }
+            return null;
+        }
+
+        async function persistEmployees(branch, names) {
+            const map = employeesMap();
+            map[String(branch || '').trim()] = names.slice();
+            saveEmployeesMap(map);
+            if (!webhookUrl() || !currentUser) return { ok: false, reason: 'no_webhook' };
+            const cred = sessionCred();
+            if (!cred) return { ok: false, reason: 'need_cred' };
+            try {
+                const res = await sheetPost({ action: 'save_employees', username: currentUser.username, password_hash: cred, branch: branch, names: names });
+                if (res && res.status === 'success') { serverEmployeesOk = true; return { ok: true }; }
+                if (res && res.error === 'unsupported_action') { serverEmployeesOk = false; return { ok: false, reason: 'old_backend' }; }
+                return { ok: false, reason: (res && res.error) || 'error' };
+            } catch (e) {
+                return { ok: false, reason: 'network' };
+            }
+        }
+
+        function employeeSaveMessage(res) {
+            if (res.ok) return;
+            if (res.reason === 'old_backend') {
+                Swal.fire({ icon: 'info', title: 'الأسماء اتحفظت على الجهاز ده', text: 'الخادم لسه على النسخة القديمة. بعد تحديث السكربت هتتزامن مع كل الأجهزة.' });
+            } else if (res.reason === 'need_cred') {
+                Swal.fire({ icon: 'warning', title: 'مش قادر أحفظ على الخادم', text: 'سجّل خروج ودخول تاني عشان أقدر أأكد حسابك، وبعدين جرّب تاني.' });
+            } else {
+                Swal.fire({ icon: 'error', title: 'الحفظ على الخادم ما نجحش', text: 'الأسماء محفوظة على الجهاز ده. جرّب تاني لما النت يرجع.' });
+            }
+        }
+
+        function currentBranch() {
+            if (currentUser && currentUser.role === 'master') {
+                const sel = document.getElementById('branchSelector');
+                return sel ? sel.value : '';
+            }
+            return currentUser ? String(currentUser.branch || '') : '';
+        }
+
         function fillEmployeePicker(preferred) {
             const sel = document.getElementById('employeeInput');
             if (!sel || !currentUser) return;
-            const keep = String(preferred || sel.value || currentUser.name || '').trim();
+            const branch = currentBranch();
+            const names = employeesOf(branch);
+            const keep = String(preferred || sel.value || '').trim();
             const seen = {};
-            const push = function (name) {
-                const key = String(name || '').trim();
+            sel.innerHTML = '';
+            const add = function (n) {
+                const key = String(n || '').trim();
                 if (!key || seen[key]) return;
                 seen[key] = 1;
                 const opt = document.createElement('option');
@@ -2036,13 +2189,294 @@
                 opt.textContent = key;
                 sel.appendChild(opt);
             };
-            sel.innerHTML = '';
-            employeeChoices().forEach(function (u) { push(u.name || u.username); });
-            push(currentUser.name);
-            if (keep) push(keep);
-            sel.value = seen[keep] ? keep : (sel.options[0] ? sel.options[0].value : (currentUser.name || ''));
-            // السيلز مسموح له يسجل باسمه هو بس
-            sel.disabled = (currentUser.role === 'sales');
+            names.forEach(add);
+            // القائمة فاضية؟ اسم الحساب نفسه يفضل موجود عشان التسجيل مايقفش
+            if (!names.length && currentUser.name) add(currentUser.name);
+            if (keep && !seen[keep]) add(keep);
+            sel.value = seen[keep] ? keep : (sel.options[0] ? sel.options[0].value : '');
+            sel.disabled = false;
+
+            const hint = document.getElementById('empPickerHint');
+            if (hint) {
+                if (!names.length) {
+                    hint.classList.remove('hidden');
+                    hint.innerHTML = 'مفيش أسماء موظفين لفرع <b>' + esc(branch) + '</b> لسه. ' +
+                        '<button type="button" onclick="openEmployeesModal()" class="underline font-bold text-amber-100">أضف الأسماء</button>';
+                } else {
+                    hint.classList.add('hidden');
+                }
+            }
+        }
+
+        // ---------- شاشة إدارة الأسماء ----------
+        function empModalBranch() {
+            if (currentUser && currentUser.role === 'master') {
+                const sel = document.getElementById('empBranchSelect');
+                if (sel && sel.value) return sel.value;
+                return knownBranches()[0] || '';
+            }
+            return currentUser ? String(currentUser.branch || '') : '';
+        }
+
+        function openEmployeesModal() {
+            if (!currentUser) return;
+            const sel = document.getElementById('empBranchSelect');
+            const fixed = document.getElementById('empBranchFixed');
+            if (currentUser.role === 'master') {
+                const branches = knownBranches();
+                sel.innerHTML = branches.map(function (b) { return '<option value="' + esc(b) + '">' + esc(b) + '</option>'; }).join('');
+                const cur = document.getElementById('branchSelector').value;
+                if (cur && branches.indexOf(cur) > -1) sel.value = cur;
+                sel.classList.remove('hidden');
+                fixed.classList.add('hidden');
+            } else {
+                sel.classList.add('hidden');
+                fixed.classList.remove('hidden');
+                fixed.textContent = currentUser.branch || '';
+            }
+            document.getElementById('empImportPreview').innerHTML = '';
+            document.getElementById('empImportText').value = '';
+            document.getElementById('empNewName').value = '';
+            renderEmployeesModal();
+            document.getElementById('employeesModal').classList.remove('hidden');
+            loadEmployeesFromServer().then(function () { renderEmployeesModal(); fillEmployeePicker(); });
+        }
+
+        function closeEmployeesModal() {
+            document.getElementById('employeesModal').classList.add('hidden');
+            fillEmployeePicker();
+        }
+
+        function renderEmployeesModal() {
+            const branch = empModalBranch();
+            const names = employeesOf(branch);
+            const box = document.getElementById('empList');
+            if (box) {
+                box.innerHTML = names.length ? names.map(function (n, i) {
+                    return '<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-800">' +
+                        '<span class="text-xs text-slate-100">' + esc(n) + '</span>' +
+                        '<button type="button" onclick="removeEmployeeName(' + i + ')" class="text-red-300 text-[11px] font-bold px-2 py-1 rounded-lg bg-red-500/10 border border-red-500/30">حذف</button>' +
+                        '</div>';
+                }).join('') : '<p class="text-[11px] text-slate-500 px-1">مفيش أسماء في الفرع ده لسه.</p>';
+            }
+            const sub = document.getElementById('empModalSubtitle');
+            if (sub) sub.textContent = branch ? ('أسماء موظفي ' + branch) : 'أسماء الموظفين';
+            const note = document.getElementById('empServerNote');
+            if (note) {
+                if (serverEmployeesOk) {
+                    note.classList.add('hidden');
+                } else {
+                    note.classList.remove('hidden');
+                    note.innerHTML = 'الأسماء محفوظة على الجهاز ده بس لحد ما يتم تحديث الخادم (نسخة ٩). بعد التحديث هتظهر على كل الأجهزة اللي بتدخل بحساب الفرع.';
+                }
+            }
+        }
+
+        async function addEmployeeName() {
+            const input = document.getElementById('empNewName');
+            const branch = empModalBranch();
+            const name = String(input.value || '').trim();
+            if (!name) return;
+            const names = employeesOf(branch);
+            if (names.some(function (n) { return n.replace(/\s+/g, ' ').toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase(); })) {
+                Swal.fire({ icon: 'info', title: 'الاسم ده موجود بالفعل' });
+                return;
+            }
+            names.push(name);
+            input.value = '';
+            renderEmployeesModal();
+            fillEmployeePicker();
+            employeeSaveMessage(await persistEmployees(branch, names));
+            renderEmployeesModal();
+        }
+
+        async function removeEmployeeName(idx) {
+            const branch = empModalBranch();
+            const names = employeesOf(branch);
+            if (idx < 0 || idx >= names.length) return;
+            const gone = names.splice(idx, 1)[0];
+            renderEmployeesModal();
+            const res = await persistEmployees(branch, names);
+            employeeSaveMessage(res);
+            renderEmployeesModal();
+            fillEmployeePicker();
+            if (res.ok) {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'اتشال: ' + gone, showConfirmButton: false, timer: 1500 });
+            }
+        }
+
+        // ---------- استيراد الأسماء من ملف أو لصق ----------
+        let importRows = [];
+
+        function normalizeName(v) {
+            return String(v == null ? '' : v).replace(/\u200f|\u200e/g, '').replace(/\s+/g, ' ').trim();
+        }
+
+        function rowsFromText(text) {
+            const out = [];
+            String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).forEach(function (line) {
+                const raw = String(line || '').trim();
+                if (!raw) return;
+                const cells = raw.split(/\t|,|;|\u060C/).map(normalizeName).filter(function (x) { return x !== ''; });
+                if (!cells.length) return;
+                out.push({ name: cells[0], branch: cells.length > 1 ? cells[1] : '' });
+            });
+            return out;
+        }
+
+        function readEmployeeFile(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const nameLine = document.getElementById('empImportFileName');
+            if (nameLine) nameLine.textContent = 'الملف: ' + file.name;
+            const isXlsx = /\.(xlsx|xls)$/i.test(file.name);
+            const reader = new FileReader();
+            reader.onload = function () {
+                let rows = [];
+                try {
+                    if (isXlsx) {
+                        if (typeof XLSX === 'undefined') {
+                            Swal.fire({ icon: 'error', title: 'مش قادر أقرا ملف الإكسل', text: 'افتح الصفحة تاني والنت شغال، وبعدين جرّب ترفع الملف.' });
+                            return;
+                        }
+                        const wb = XLSX.read(new Uint8Array(reader.result), { type: 'array' });
+                        const ws = wb.Sheets[wb.SheetNames[0]];
+                        const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '' });
+                        aoa.forEach(function (row) {
+                            const cells = (row || []).map(normalizeName).filter(function (x) { return x !== ''; });
+                            if (!cells.length) return;
+                            rows.push({ name: cells[0], branch: cells.length > 1 ? cells[1] : '' });
+                        });
+                    } else {
+                        rows = rowsFromText(String(reader.result || ''));
+                    }
+                } catch (e) {
+                    Swal.fire({ icon: 'error', title: 'الملف مش مقروء', text: 'اتأكد إنه ملف Excel أو CSV سليم.' });
+                    return;
+                }
+                document.getElementById('empImportText').value = '';
+                importRows = rows;
+                showImportPreview(rows, file.name);
+            };
+            if (isXlsx) reader.readAsArrayBuffer(file); else reader.readAsText(file, 'utf-8');
+        }
+
+        function previewEmployeeImport() {
+            const text = document.getElementById('empImportText').value;
+            if (String(text || '').trim()) {
+                importRows = rowsFromText(text);
+                showImportPreview(importRows, 'النص اللي لصقته');
+            } else if (importRows.length) {
+                showImportPreview(importRows, 'الملف اللي رفعته');
+            } else {
+                Swal.fire({ icon: 'info', title: 'مفيش أسماء', text: 'ارفع ملف أو الصق الأسماء الأول.' });
+            }
+        }
+
+        function classifyImportRows(rows, defaultBranch) {
+            const branches = knownBranches();
+            const map = employeesMap();
+            const seen = {};
+            return rows.map(function (r, i) {
+                const name = normalizeName(r.name);
+                let branch = normalizeName(r.branch) || defaultBranch;
+                let status = 'add', reason = '';
+                const key = branch + '|' + name.replace(/\s+/g, ' ').toLowerCase();
+                if (!name) { status = 'skip'; reason = 'اسم فاضي'; }
+                else if (!branch) { status = 'skip'; reason = 'مفيش فرع'; }
+                else if (branches.length && branches.indexOf(branch) === -1) { status = 'skip'; reason = 'فرع غير معروف: ' + branch; }
+                else if ((map[branch] || []).some(function (n) { return n.replace(/\s+/g, ' ').toLowerCase() === name.replace(/\s+/g, ' ').toLowerCase(); })) { status = 'skip'; reason = 'موجود بالفعل'; }
+                else if (seen[key]) { status = 'skip'; reason = 'مكرر في الملف'; }
+                if (status === 'add') seen[key] = 1;
+                return { line: i + 1, name: name, branch: branch, status: status, reason: reason };
+            });
+        }
+
+        function showImportPreview(rows, sourceLabel) {
+            const defaultBranch = empModalBranch();
+            const checked = classifyImportRows(rows, defaultBranch);
+            const willAdd = checked.filter(function (r) { return r.status === 'add'; });
+            const skipped = checked.filter(function (r) { return r.status === 'skip'; });
+            const box = document.getElementById('empImportPreview');
+            if (!box) return;
+            if (!checked.length) {
+                box.innerHTML = '<p class="text-[11px] text-amber-200">مفيش صفوف فيها أسماء.</p>';
+                return;
+            }
+            const byBranch = {};
+            willAdd.forEach(function (r) { byBranch[r.branch] = (byBranch[r.branch] || 0) + 1; });
+            const summary = Object.keys(byBranch).map(function (b) { return b + ': ' + byBranch[b]; }).join(' · ');
+            let html = '<div class="rounded-xl border border-slate-700 bg-slate-900/60 p-2.5 space-y-1">' +
+                '<p class="text-[11px] font-bold text-slate-100">' + esc(sourceLabel) + '</p>' +
+                '<p class="text-[11px] text-emerald-300">هيتضاف ' + willAdd.length + ' اسم' + (summary ? ' — ' + esc(summary) : '') + '</p>' +
+                (skipped.length ? '<p class="text-[11px] text-amber-300">هيتخطى ' + skipped.length + ' صف</p>' : '') +
+                '</div>';
+            html += '<div class="max-h-56 overflow-y-auto space-y-1">' + checked.map(function (r) {
+                const ok = r.status === 'add';
+                return '<div class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg ' + (ok ? 'bg-emerald-500/10 border border-emerald-500/20' : 'bg-amber-500/10 border border-amber-500/20') + '">' +
+                    '<span class="text-[11px] text-slate-100">' + (ok ? '➕ ' : '⏭️ ') + esc(r.name || '(بدون اسم)') + (r.branch ? ' <span class="text-slate-400">· ' + esc(r.branch) + '</span>' : '') + '</span>' +
+                    '<span class="text-[10px] ' + (ok ? 'text-emerald-300' : 'text-amber-300') + '">' + (ok ? 'هيتضاف' : esc(r.reason)) + '</span>' +
+                    '</div>';
+            }).join('') + '</div>';
+            if (willAdd.length) {
+                html += '<button type="button" onclick="applyEmployeeImport()" class="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">حفظ ' + willAdd.length + ' اسم</button>';
+            }
+            box.innerHTML = html;
+            window.__importChecked = checked;
+        }
+
+        async function applyEmployeeImport() {
+            const checked = window.__importChecked || [];
+            const willAdd = checked.filter(function (r) { return r.status === 'add'; });
+            if (!willAdd.length) return;
+            const map = employeesMap();
+            const touched = {};
+            willAdd.forEach(function (r) {
+                const b = r.branch;
+                map[b] = map[b] || [];
+                map[b].push(r.name);
+                touched[b] = true;
+            });
+            saveEmployeesMap(map);
+            let allOk = true, lastRes = null;
+            for (const b of Object.keys(touched)) {
+                const res = await persistEmployees(b, map[b]);
+                lastRes = res;
+                if (!res.ok) allOk = false;
+            }
+            renderEmployeesModal();
+            fillEmployeePicker();
+            document.getElementById('empImportPreview').innerHTML = '';
+            document.getElementById('empImportText').value = '';
+            importRows = [];
+            window.__importChecked = null;
+            if (allOk) {
+                Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'اتضاف ' + willAdd.length + ' اسم', showConfirmButton: false, timer: 2000 });
+            } else {
+                employeeSaveMessage(lastRes || { ok: false, reason: 'error' });
+            }
+        }
+
+        async function changeOwnPassword() {
+            const cred = sessionCred();
+            if (!cred) {
+                Swal.fire({ icon: 'warning', title: 'سجّل دخول تاني', text: 'محتاج تتأكد من كلمة المرور الحالية عشان تغيّرها. اخرج وادخل وبعدين جرّب.' });
+                return;
+            }
+            const r = await Swal.fire({
+                title: 'كلمة مرور جديدة',
+                html: '<p class="text-[11px] text-slate-400 mb-2">6 حروف على الأقل. هتشتغل على كل الأجهزة بعد الحفظ.</p>',
+                input: 'password',
+                inputPlaceholder: 'كلمة المرور الجديدة',
+                showCancelButton: true,
+                confirmButtonText: 'حفظ',
+                cancelButtonText: 'إلغاء',
+                inputValidator: function (v) { if (!v || String(v).trim().length < 6) return 'كلمة المرور 6 حروف على الأقل'; return null; }
+            });
+            if (!r.isConfirmed) return;
+            setPendingHash(currentUser.username, await sha256Hex(String(r.value).trim()));
+            const ok = await pushUsersToServer(cred);
+            if (ok) Swal.fire({ icon: 'success', title: 'اتغيّرت', text: 'كلمة المرور الجديدة شغالة على كل الأجهزة.' });
         }
 
         function onBranchChanged() {
@@ -2695,6 +3129,7 @@
                 device_time: deviceTime,
                 duplicate_confirm_note: finalNote,
                 security_status: currentSecurityStatus ? currentSecurityStatus.badge : 'معاملة جديدة',
+                created_by: currentUser ? currentUser.username : '',
                 client_ref: newClientRef()
             };
 
@@ -2890,6 +3325,10 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             if (!currentUser) return true;
             if (currentUser.role === 'master') return true;
             if (currentUser.role === 'manager') return String(r.branch_name || '') === String(currentUser.branch || '');
+            // حساب «أوت دور»: السطور اللي هو سجّلها بنفسه بس (created_by).
+            // السطور القديمة اللي مفيهاش العمود ده بترجع لقاعدة الاسم القديمة.
+            const by = String(r.created_by || '').trim();
+            if (by) return samePerson(by, currentUser.username);
             return samePerson(r.employee_name, currentUser.name) || samePerson(r.employee_name, currentUser.username);
         }
 
@@ -4276,7 +4715,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 device_time: (base && base.device_time) || '',
                 security_status: REQ_MARKS[kind] || '',
                 duplicate_confirm_note: (note || '-') + ' | ZPREQ:' + token + ':' + String(kind).toUpperCase(),
-                created_at: new Date().toISOString()
+                created_at: new Date().toISOString(),
+                created_by: currentUser ? currentUser.username : ''
             });
             onRecordsUpdated();
         }
