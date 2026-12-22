@@ -477,6 +477,7 @@
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">عنوان الماك (MAC Address)</label>
                         <input id="inputMacAddress" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono font-bold text-violet-300 uppercase" placeholder="585B690E25CA">
+                        <p id="macReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
@@ -486,6 +487,7 @@
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">سيريال الجهاز (S/N)</label>
                             <input id="inputSerialNumber" type="text" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono font-bold text-emerald-400 uppercase" placeholder="ZTDX-EG8CH-400-7996">
+                            <p id="serialReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                         </div>
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">تاريخ ووقت الشاشة</label>
@@ -502,6 +504,7 @@
 
             <!-- Save Row Button -->
             <div class="pt-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-800">
+                <div id="saveBlockNote" style="display:none" class="w-full text-[11px] font-bold text-amber-300"></div>
                 <button id="btnSave" onclick="saveRecordToSheets()" class="w-full sm:w-auto px-8 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xl hover:shadow-emerald-500/25 transition flex items-center justify-center gap-2">
                     <span id="btnSaveLabel">💾 احفظ المعاملة</span>
                 </button>
@@ -898,6 +901,10 @@
         document.addEventListener('DOMContentLoaded', () => {
             initSystemSettings();
             setEvidenceScenario(evidenceScenario);
+            ['inputMacAddress', 'inputSerialNumber'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('input', refreshDeviceIdRequirement);
+            });
             // أول حاجة: آخر قيم مشتركة محفوظة على الجهاز (عشان يشتغل أوفلاين من غير ما يفقد الأرقام).
             applySharedSettings(getSharedSettings(), 'cache');
             initUsersDatabase();
@@ -2951,11 +2958,58 @@
         let evidenceScenario = 'invoice';
         let slotState = { id: null, dev: null, sn: null };
 
-        // هل نمنع الحفظ لو الماك والسيريال الاتنين فاضيين؟
-        // الافتراضي: آه — المعاملة بتتحول لطلب موافقة الماستر.
-        // عشان تسمح بالحفظ من غيرهم: localStorage.setItem('p4_require_device_ids','off') وبعدين تحديث الصفحة.
+        // الصور هي اللي بتشتغل: صورة واضحة اتقرت = الحقل مليان ومفيش كتابة مطلوبة.
+        // صورة مش واضحة أو مفيش صورة = الحقل مطلوب، والحفظ بيتوقف لحد ما يتكتب، وبيقول السبب.
+        // مفتاح للإيقاف لو احتجناه: localStorage.setItem('p4_require_device_ids','off') + تحديث الصفحة.
         function requireDeviceIds() {
             try { return localStorage.getItem('p4_require_device_ids') !== 'off'; } catch (e) { return true; }
+        }
+
+        function deviceIdRequirement() {
+            const out = { mac: '', serial: '' };
+            if (!requireDeviceIds()) return out;
+            const macVal = (document.getElementById('inputMacAddress').value || '').trim();
+            const snVal = (document.getElementById('inputSerialNumber').value || '').trim();
+            if (!macVal) {
+                out.mac = evidenceScenario === 'none' ? 'مفيش صورة للشاشة، اكتب الماك'
+                    : (devBase64 && slotState.dev === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
+                        : devBase64 ? 'الصورة لسه ما اتقرتش، اكتب الماك أو اضغط فحص'
+                            : 'مفيش صورة للشاشة، اكتب الماك';
+            }
+            if (!snVal) {
+                out.serial = evidenceScenario === 'none' ? 'مفيش صورة للاستيكر، اكتب السيريال'
+                    : (snBase64 && slotState.sn === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
+                        : snBase64 ? 'الصورة لسه ما اتقرتش، اكتب السيريال أو اضغط فحص'
+                            : 'مفيش صورة للاستيكر، اكتب السيريال';
+            }
+            return out;
+        }
+
+        function refreshDeviceIdRequirement() {
+            const req = deviceIdRequirement();
+            const paint = function (inputId, noteId, msg) {
+                const input = document.getElementById(inputId);
+                const note = document.getElementById(noteId);
+                if (input) {
+                    input.style.borderColor = msg ? '#f59e0b' : '';
+                    input.style.boxShadow = msg ? '0 0 0 2px rgba(245,158,11,0.18)' : '';
+                }
+                if (note) {
+                    note.textContent = msg ? 'مطلوب: ' + msg : '';
+                    note.style.display = msg ? '' : 'none';
+                }
+            };
+            paint('inputMacAddress', 'macReqNote', req.mac);
+            paint('inputSerialNumber', 'serialReqNote', req.serial);
+            const box = document.getElementById('saveBlockNote');
+            if (box) {
+                const parts = [];
+                if (req.mac) parts.push('الماك');
+                if (req.serial) parts.push('السيريال');
+                box.textContent = parts.length ? 'الحفظ متوقف لحد ما تكتب: ' + parts.join(' و ') : '';
+                box.style.display = parts.length ? '' : 'none';
+            }
+            return req;
         }
 
         function setEvidenceScenario(s) {
@@ -3001,6 +3055,7 @@
             // حقول البيانات مفتوحة من أول الشاشة في كل الحالات، مش مستنية الفحص.
             const rs = document.getElementById('reviewSection');
             if (rs) rs.classList.remove('hidden');
+            refreshDeviceIdRequirement();
             updateSlotStates();
         }
 
@@ -3170,6 +3225,7 @@
                 // كل صورة بتاخد حالتها، والناقص بيتفتح بالكتابة بدل ما التسجيل يتقفل.
                 updateSlotStates();
                 renderUnclearHint(markMissingInputs());
+                refreshDeviceIdRequirement();
 
                 document.getElementById('reviewSection').classList.remove('hidden');
                 Swal.close();
@@ -3301,6 +3357,24 @@
         // SAVE TRANSACTION & WHATSAPP DISPATCH
         // ==========================================
         async function saveRecordToSheets() {
+            // الماك والسيريال: الحفظ بيتوقف لو حقل مطلوب فاضي (صورة مش واضحة أو مفيش صورة).
+            const needIds = refreshDeviceIdRequirement();
+            if (needIds.mac || needIds.serial) {
+                const rows = [];
+                if (needIds.mac) rows.push('<li>الماك: ' + esc(needIds.mac) + '</li>');
+                if (needIds.serial) rows.push('<li>السيريال: ' + esc(needIds.serial) + '</li>');
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'الحفظ متوقف',
+                    html: '<p class="text-xs text-slate-300 mb-2">اكتب اللي جوه الصورة الأول، وبعدها احفظ:</p>' +
+                        '<ul class="text-[11px] text-amber-300 text-right space-y-1 list-disc pr-5">' + rows.join('') + '</ul>',
+                    confirmButtonText: 'حسناً'
+                });
+                const firstId = needIds.mac ? 'inputMacAddress' : 'inputSerialNumber';
+                const firstEl = document.getElementById(firstId);
+                if (firstEl) { firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); firstEl.focus(); }
+                return;
+            }
             const form = readFormValues();
             const customerName = form.customer_name;
             const nationalId = form.national_id;
@@ -4892,10 +4966,6 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 if (!v.customer_name) missing.push('اسم العميل');
                 if (!v.national_id) missing.push('الرقم القومي');
             }
-            if (requireDeviceIds()) {
-                if (!v.mac_address) missing.push('عنوان الماك');
-                if (!v.serial_number) missing.push('سيريال الجهاز (S/N)');
-            }
             if (!v.device_model) missing.push('موديل الجهاز');
             if (evidenceScenario === 'none') missing.push('إثبات المعاملة (فاتورة أو صورة بطاقة)');
             return missing;
@@ -5264,6 +5334,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             if (d.customer_name || d.mac_address || d.serial_number) {
                 document.getElementById('reviewSection').classList.remove('hidden');
             }
+            // الحقول اللي اتملت من المسودة لازم تحدّث علامات «مطلوب».
+            refreshDeviceIdRequirement();
         }
 
         // ==========================================
