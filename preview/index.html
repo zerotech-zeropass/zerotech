@@ -2987,20 +2987,22 @@
 
         function refreshDeviceIdRequirement() {
             const req = deviceIdRequirement();
-            const paint = function (inputId, noteId, msg) {
+            const paint = function (inputId, noteId, msg, hint, example) {
                 const input = document.getElementById(inputId);
                 const note = document.getElementById(noteId);
                 if (input) {
                     input.style.borderColor = msg ? '#f59e0b' : '';
                     input.style.boxShadow = msg ? '0 0 0 2px rgba(245,158,11,0.18)' : '';
+                    // الحقل المطلوب ميعرضش رقم مثال: ممكن يتقري كأنه قيمة متسجلة.
+                    input.placeholder = msg ? hint : example;
                 }
                 if (note) {
                     note.textContent = msg ? 'مطلوب: ' + msg : '';
                     note.style.display = msg ? '' : 'none';
                 }
             };
-            paint('inputMacAddress', 'macReqNote', req.mac);
-            paint('inputSerialNumber', 'serialReqNote', req.serial);
+            paint('inputMacAddress', 'macReqNote', req.mac, 'اكتب الماك', '585B690E25CA');
+            paint('inputSerialNumber', 'serialReqNote', req.serial, 'اكتب السيريال', 'ZTDX-EG8CH-400-7996');
             const box = document.getElementById('saveBlockNote');
             if (box) {
                 const parts = [];
