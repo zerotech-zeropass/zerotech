@@ -7,6 +7,14 @@
  *   GEMINI_API_KEY = مفتاح Gemini الجديد (تشغيل القراءة بالذكاء الاصطناعي)
  *   ACCESS_TOKEN   = أي كلمة سر طويلة تختارها (إغلاق قراءة السجل على أي شخص)
  *
+ * v10 — writes need a session, approvals need the master.
+ * `save` now refuses a write that carries no valid session, so the branch filter and the approval
+ * flow are enforced here and not only in the page. An approval or rejection row is accepted only
+ * from a master session; a cancellation only from the master or from the account that opened the
+ * request. A transaction with an empty MAC or an empty serial is refused, unless the row is a
+ * request row (طلب موافقة / موافقة / رفض / ملغي). `delete_record` is master-only. `created_by` is
+ * written from the session, never from the request body. Nothing else changed.
+ *
  * v9 — the employees tab.
  * New tab «الموظفين»: one row per employee, branch + name. `action=employees` (GET) returns the
  * list publicly, because the app needs it before it can record anything and it holds no secrets.
@@ -188,8 +196,8 @@ function visibleRows_(recs, user) {
   });
 }
 
-var BACKEND_VERSION = 9;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees'];
+var BACKEND_VERSION = 10;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -746,7 +754,32 @@ function check_(b) {
     message: 'عميل جديد وجهاز جديد لا يوجد لهما أي سوابق في فروع الشركة.' };
 }
 
+// v10: بوابة الكتابة. الجلسة شرط، والموافقة للماستر، والمعاملة لازم يكون فيها ماك وسيريال.
+// سطر الطلب هو الوحيد اللي مسموح ييجي ناقص، لأنه أصلاً بيقول إيه الناقص.
+function writeGuard_(sess, b) {
+  var status = clean_(b.security_status);
+  var isDecision = status.indexOf('موافقة الماستر') > -1 || status.indexOf('مرفوض') > -1;
+  var isCancel = status.indexOf('ملغي') > -1;
+  var isRequest = status.indexOf('طلب موافقة') > -1;
+  var role = clean_(sess && sess.role);
+  var me = clean_(sess && sess.username).toLowerCase();
+  var by = clean_(b.created_by).toLowerCase();
+  if (isDecision && role !== 'master') return { ok: false, status: 'error', error: 'forbidden', reason: 'master_only' };
+  if (isCancel && role !== 'master' && by && by !== me) return { ok: false, status: 'error', error: 'forbidden', reason: 'not_owner' };
+  if (isRequest && role !== 'master' && by && by !== me) return { ok: false, status: 'error', error: 'forbidden', reason: 'not_owner' };
+  if (!isRequest && !isDecision && !isCancel) {
+    if (!clean_(b.mac_address) || !clean_(b.serial_number)) {
+      return { ok: false, status: 'error', error: 'missing_device_ids', reason: 'mac_and_serial_required' };
+    }
+  }
+  return { ok: true, kind: isDecision ? 'decision' : isCancel ? 'cancel' : isRequest ? 'request' : 'transaction' };
+}
+
 function save_(b) {
+  var sess = readSession_(b.session);
+  if (!sess) return json_({ status: 'error', error: 'unauthorized', reason: 'need_session' });
+  var gate = writeGuard_(sess, b);
+  if (!gate.ok) return json_(gate);
   var ref = clean_(b.client_ref);
   if (ref) {
     var cache = CacheService.getScriptCache();
@@ -786,12 +819,14 @@ function save_(b) {
   set('status_note', check_(b).message);
   set('duplicate_confirm_note', clean_(b.duplicate_confirm_note));
   set('created_at', new Date());
-  set('created_by', clean_(b.created_by));
+  set('created_by', clean_(sess.username));
   sh.appendRow(row);
   return json_({ status: 'success', id: maxId + 1 });
 }
 
 function del_(b) {
+  var sess = readSession_(b.session);
+  if (!sess || clean_(sess.role) !== 'master') return json_({ status: 'error', error: 'forbidden', reason: 'master_only' });
   var sh = sheet_();
   var g = grid_(sh);
   var id = clean_(b.id);

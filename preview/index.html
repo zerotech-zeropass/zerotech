@@ -1055,6 +1055,9 @@
             const body = Object.assign({}, payload);
             const t = accessToken();
             if (t) body.token = t;
+            // جلسة موقّعة مع كل كتابة: السيرفر (v10) بيرفض أي كتابة من غيرها.
+            const s = sessionToken();
+            if (s) body.session = s;
             const res = await fetch(webhookUrl(), {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1488,7 +1491,22 @@
                 const data = await sheetPost(body);
                 if (data && data.status === 'success') return true;
                 if (data && data.error === 'unauthorized') {
-                    Swal.fire({ icon: 'error', title: 'مفتاح الوصول مرفوض', text: 'مفتاح الوصول للسجل غير صحيح. اطلب من المدير العام تحديثه من الإعدادات.' });
+                    const needSession = String(data.reason || '') === 'need_session';
+                    Swal.fire({
+                        icon: 'error',
+                        title: needSession ? 'الجلسة انتهت' : 'مفتاح الوصول مرفوض',
+                        text: needSession
+                            ? 'الجلسة انتهت على الجهاز ده. اعمل خروج وادخل تاني، وبعدها احفظ المعاملة.'
+                            : 'مفتاح الوصول للسجل غير صحيح. اطلب من المدير العام تحديثه من الإعدادات.'
+                    });
+                    return false;
+                }
+                if (data && data.error === 'missing_device_ids') {
+                    Swal.fire({ icon: 'warning', title: 'السيرفر رفض الحفظ', text: 'المعاملة من غير ماك أو من غير سيريال مبتتحفظش. اكتب الرقم الناقص وحاول تاني.' });
+                    return false;
+                }
+                if (data && data.error === 'forbidden') {
+                    Swal.fire({ icon: 'error', title: 'غير مصرح', text: String(data.reason || '') === 'master_only' ? 'الموافقة أو الرفض أو الحذف للماستر بس.' : 'الإجراء ده مش لحسابك.' });
                     return false;
                 }
                 enqueueOutbox(body);
