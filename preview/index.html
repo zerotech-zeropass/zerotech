@@ -281,7 +281,7 @@
                     </button>
                 </div>
                 <div id="noProofNote" style="display:none" class="mt-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-3 text-[11px] leading-relaxed text-amber-200">
-                    المعاملة دي هتتسجل بعلامة <b>«بانتظار موافقة الماستر»</b>، ومش هتتحسب في التقارير غير بعد الموافقة. اكتب المالك والسيريال بإيدك، واسم العميل اختياري.
+                    المعاملة دي هتتسجل بعلامة <b>«بانتظار موافقة الماستر»</b>، ومش هتتحسب في التقارير غير بعد الموافقة. صور الشاشة والاستيكر لو معاك، أو اكتب الماك والسيريال بإيدك. اسم العميل اختياري.
                 </div>
             </div>
 
@@ -2971,16 +2971,14 @@
             const macVal = (document.getElementById('inputMacAddress').value || '').trim();
             const snVal = (document.getElementById('inputSerialNumber').value || '').trim();
             if (!macVal) {
-                out.mac = evidenceScenario === 'none' ? 'مفيش صورة للشاشة، اكتب الماك'
-                    : (devBase64 && slotState.dev === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
-                        : devBase64 ? 'الصورة لسه ما اتقرتش، اكتب الماك أو اضغط فحص'
-                            : 'مفيش صورة للشاشة، اكتب الماك';
+                out.mac = (devBase64 && slotState.dev === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
+                    : devBase64 ? 'الصورة لسه ما اتقرتش، اكتب الماك أو اضغط فحص'
+                        : 'مفيش صورة للشاشة، اكتب الماك اللي فيها';
             }
             if (!snVal) {
-                out.serial = evidenceScenario === 'none' ? 'مفيش صورة للاستيكر، اكتب السيريال'
-                    : (snBase64 && slotState.sn === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
-                        : snBase64 ? 'الصورة لسه ما اتقرتش، اكتب السيريال أو اضغط فحص'
-                            : 'مفيش صورة للاستيكر، اكتب السيريال';
+                out.serial = (snBase64 && slotState.sn === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
+                    : snBase64 ? 'الصورة لسه ما اتقرتش، اكتب السيريال أو اضغط فحص'
+                        : 'مفيش صورة للاستيكر، اكتب السيريال اللي فيها';
             }
             return out;
         }
@@ -3036,11 +3034,12 @@
                 }
             });
 
-            // مكان الشاشة والاستيكر موجودين في الحالتين: تصورهم لو معاك، أو تسيبهم فاضيين.
+            // مكان الشاشة والاستيكر موجودين في كل الحالات: تصورهم لو معاك، أو تسيبهم فاضيين.
+            // اللي بيتغير بين الحالات هو صورة الإثبات بس (فاتورة / بطاقة / مفيش).
             show('slotWrap-id', evidenceScenario !== 'none');
-            show('slotWrap-dev', evidenceScenario !== 'none');
-            show('slotWrap-sn', evidenceScenario !== 'none');
-            show('analyzeRow', evidenceScenario !== 'none');
+            show('slotWrap-dev', true);
+            show('slotWrap-sn', true);
+            show('analyzeRow', true);
             show('noProofNote', evidenceScenario === 'none');
             show('custNameReq', evidenceScenario === 'none');
 
