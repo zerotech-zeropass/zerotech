@@ -242,7 +242,8 @@
                     <div>
                         <label class="block text-[11px] text-slate-400 mb-0.5">الموظف المسجل:</label>
                         <select id="employeeInput" class="glass-input text-xs md:text-sm px-3 py-2 rounded-xl w-40 md:w-52 text-white font-semibold"></select>
-                        <div id="empPickerHint" class="hidden mt-1 text-[10px] leading-relaxed text-amber-200 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2 py-1"></div>
+                        <input id="employeeFreeInput" type="text" placeholder="اكتب اسم الموظف" class="hidden glass-input text-xs md:text-sm px-3 py-2 rounded-xl w-40 md:w-52 text-white font-semibold">
+                        <div id="empPickerHint" class="hidden mt-1 text-[10px] leading-relaxed text-slate-300 bg-slate-800/60 border border-slate-700 rounded-lg px-2 py-1"></div>
                     </div>
                 </div>
             </div>
@@ -2179,6 +2180,14 @@
             }
         }
 
+        function chosenEmployeeName() {
+            const sel = document.getElementById('employeeInput');
+            const free = document.getElementById('employeeFreeInput');
+            const usingFree = free && !free.classList.contains('hidden');
+            const v = usingFree ? String(free.value || '').trim() : (sel ? String(sel.value || '').trim() : '');
+            return v || (currentUser ? currentUser.name : '');
+        }
+
         function currentBranch() {
             if (currentUser && currentUser.role === 'master') {
                 const sel = document.getElementById('branchSelector');
@@ -2213,12 +2222,24 @@
             sel.value = seen[keep] ? keep : (sel.options[0] ? sel.options[0].value : '');
             sel.disabled = false;
 
+            // القائمة فاضية؟ الكتابة اليدوية بدلها، والتسجيل مايقفش أبداً.
+            const free = document.getElementById('employeeFreeInput');
+            if (free) {
+                if (names.length) {
+                    free.classList.add('hidden');
+                    free.value = '';
+                } else {
+                    free.classList.remove('hidden');
+                    if (!free.value) free.value = currentUser.name || '';
+                }
+            }
             const hint = document.getElementById('empPickerHint');
             if (hint) {
                 if (!names.length) {
                     hint.classList.remove('hidden');
-                    hint.innerHTML = 'مفيش أسماء موظفين لفرع <b>' + esc(branch) + '</b> لسه. ' +
-                        '<button type="button" onclick="openEmployeesModal()" class="underline font-bold text-amber-100">أضف الأسماء</button>';
+                    hint.innerHTML = 'قائمة أسماء <b>' + esc(branch) + '</b> لسه فاضية، فاكتب الاسم هنا. ' +
+                        'لما ترفع ملف الأسماء هتختار من القائمة بدل الكتابة. ' +
+                        '<button type="button" onclick="openEmployeesModal()" class="underline font-bold text-emerald-300">موظفو الفرع</button>';
                 } else {
                     hint.classList.add('hidden');
                 }
@@ -3082,7 +3103,7 @@
             const deviceModel = form.device_model;
             const deviceTime = form.device_time;
             const branchName = document.getElementById('branchSelector').value;
-            const employeeName = document.getElementById('employeeInput').value.trim() || currentUser.name;
+            const employeeName = chosenEmployeeName();
             const note = document.getElementById('inputDuplicateNote').value.trim();
 
             // --- Completeness gate: required photos + required data ---
@@ -4646,7 +4667,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         async function submitPendingRequest(missing) {
             const form = readFormValues();
             const branchName = document.getElementById('branchSelector').value;
-            const employeeName = document.getElementById('employeeInput').value.trim() || currentUser.name;
+            const employeeName = chosenEmployeeName();
             const token = newRequestToken();
             const note = 'النواقص: ' + missing.join('، ') +
                 ' | MAC: ' + (form.mac_address || '-') +
