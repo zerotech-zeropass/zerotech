@@ -1,5 +1,5 @@
 /* ZeroPass service worker: installable app + offline start screen. */
-const CACHE = 'zeropass-v17';
+const CACHE = 'zeropass-v18';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png?v=2', './icon-512.png?v=2', './icon-maskable-512.png?v=2', './apple-touch-icon.png?v=2', './favicon-32.png?v=2'];
 const CDN = [
   'https://cdn.tailwindcss.com',

@@ -1067,6 +1067,16 @@
             if (display) display.textContent = wa;
             loadBranchesIntoSelector();
 
+            // الفروع بتيجي من السيرفر بعد الدخول، فلازم نرجّع الحساب على فرعه ونعيد تعبئة قائمة الموظفين.
+            if (currentUser && (currentUser.role === 'sales' || currentUser.role === 'manager')) {
+                const brSel = document.getElementById('branchSelector');
+                if (brSel) {
+                    brSel.value = currentUser.branch;
+                    brSel.disabled = true;
+                }
+                fillEmployeePicker();
+            }
+
             const waField = document.getElementById('modalWhatsappPhones');
             const waModal = document.getElementById('whatsappConfigModal');
             if (waField && waModal && !waModal.classList.contains('hidden')) waField.value = wa;
@@ -1723,6 +1733,8 @@
 
                 btnExportCsv.classList.add('hidden'); // Sales cannot export excel
                 btnManageSales.classList.add('hidden');
+                const btnEmpSales = document.getElementById('btnManageEmployees');
+                if (btnEmpSales) btnEmpSales.classList.add('hidden');
                 btnWhatsappConfig.classList.add('hidden');
                 masterWhatsappBanner.classList.add('hidden');
                 btnSettings.classList.add('hidden');
@@ -2191,8 +2203,10 @@
             };
             names.forEach(add);
             // القائمة فاضية؟ اسم الحساب نفسه يفضل موجود عشان التسجيل مايقفش
-            if (!names.length && currentUser.name) add(currentUser.name);
-            if (keep && !seen[keep]) add(keep);
+            if (!names.length) {
+                if (currentUser.name) add(currentUser.name);
+                if (keep && !seen[keep]) add(keep);
+            }
             sel.value = seen[keep] ? keep : (sel.options[0] ? sel.options[0].value : '');
             sel.disabled = false;
 
