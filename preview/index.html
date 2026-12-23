@@ -2897,6 +2897,9 @@
                         image: base64Image,
                         mime_type: 'image/jpeg'
                     });
+                    // اسم الموديل اللي رد فعلاً (بيوصل من السيرفر من النسخة 11 وطالع): بيتسجل في الكونسول
+                    // عشان نعرف الموديل الأقوى اشتغل ولا رجع للاحتياطي، من غير أي كلام في الواجهة.
+                    if (data && data.model) console.log('gemini model:', data.model);
                     if (data && data.status === 'success' && data.text) return parseModelJson(data.text);
                     const err = new Error(
                         (data && data.error === 'gemini_not_configured')
