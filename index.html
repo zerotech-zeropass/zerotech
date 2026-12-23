@@ -223,9 +223,9 @@
             <div class="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-800">
                 <div>
                     <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2">
-                        <span>📸 خطوة 1: التقاط / رفع الصور</span>
+                        <span id="step1Title">📸 خطوة 1: اختيار الحالة والصور</span>
                     </h2>
-                    <p class="text-xs text-slate-400">صورة شاشة استرداد الباسورد (الماك) وصورة استيكر السيريال <b class="text-white">مطلوبتان</b>، وصورة البطاقة أصبحت <b class="text-white">اختيارية</b></p>
+                    <p class="text-xs text-slate-400">اختار <b class="text-white">إيه اللي معاك</b>: فاتورة، صورة بطاقة، أو بدون إثبات. الشاشة بتطلب بعدها اللي ناقص بس.</p>
                 </div>
 
                 <!-- Branch & Employee Selector (Controlled by Permissions) -->
@@ -248,16 +248,53 @@
                 </div>
             </div>
 
-            <!-- Three Upload Boxes (Compact & Elegantly Styled) -->
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <!-- 2. اختيار الحالة: فاتورة / بطاقة / بدون إثبات -->
+            <div class="mb-5">
+                <div class="mb-2.5">
+                    <h3 class="text-sm font-bold text-white">2. إيه اللي معاك؟</h3>
+                    <p class="text-[11px] text-slate-400 mt-0.5">اختار حالة واحدة، والشاشة بعدها بتطلب اللي ناقص بالظبط.</p>
+                </div>
+                <div class="grid grid-cols-1 gap-2">
+                    <button type="button" id="scn-invoice" onclick="setEvidenceScenario('invoice')" class="w-full text-right p-3 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 flex items-center gap-2.5 transition">
+                        <span class="w-8 h-8 rounded-xl bg-slate-800 text-indigo-300 flex items-center justify-center font-bold shrink-0">ف</span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-[13px] font-bold text-white">معايا الفاتورة</span>
+                            <span class="block text-[11px] text-slate-400 mt-0.5">صورة الفاتورة + شاشة استعادة الباسورد + شاشة السيريال</span>
+                        </span>
+                        <span id="scnDot-invoice" class="w-4 h-4 rounded-full border-4 border-indigo-500 bg-indigo-500 shrink-0"></span>
+                    </button>
+                    <button type="button" id="scn-card" onclick="setEvidenceScenario('card')" class="w-full text-right p-3 rounded-2xl border border-slate-700 bg-slate-900/40 flex items-center gap-2.5 transition">
+                        <span class="w-8 h-8 rounded-xl bg-slate-800 text-indigo-300 flex items-center justify-center font-bold shrink-0">ب</span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-[13px] font-bold text-white">معايا صورة البطاقة</span>
+                            <span class="block text-[11px] text-slate-400 mt-0.5">صورة البطاقة، والمالك والسيريال بتكتبهم</span>
+                        </span>
+                        <span id="scnDot-card" class="w-4 h-4 rounded-full border-2 border-slate-600 shrink-0"></span>
+                    </button>
+                    <button type="button" id="scn-none" onclick="setEvidenceScenario('none')" class="w-full text-right p-3 rounded-2xl border border-slate-700 bg-slate-900/40 flex items-center gap-2.5 transition">
+                        <span class="w-8 h-8 rounded-xl bg-slate-800 text-indigo-300 flex items-center justify-center font-bold shrink-0">ك</span>
+                        <span class="flex-1 min-w-0">
+                            <span class="block text-[13px] font-bold text-white">مفيش أي إثبات</span>
+                            <span class="block text-[11px] text-slate-400 mt-0.5">الماك والسيريال بالكتابة، والمعاملة بتستنى موافقة الماستر</span>
+                        </span>
+                        <span id="scnDot-none" class="w-4 h-4 rounded-full border-2 border-slate-600 shrink-0"></span>
+                    </button>
+                </div>
+                <div id="noProofNote" style="display:none" class="mt-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-3 text-[11px] leading-relaxed text-amber-200">
+                    المعاملة دي هتتسجل بعلامة <b>«بانتظار موافقة الماستر»</b>، ومش هتتحسب في التقارير غير بعد الموافقة. صور الشاشة والاستيكر لو معاك، أو اكتب الماك والسيريال بإيدك. اسم العميل اختياري.
+                </div>
+            </div>
 
-                <!-- Box 1: Egyptian ID Card -->
-                <div class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-indigo-500/25 shadow-sm hover:border-indigo-500/40 transition">
+            <!-- صناديق الصور: بتظهر على حسب الحالة المختارة -->
+            <div id="slotsGrid" class="grid grid-cols-1 md:grid-cols-3 gap-3">
+
+                <!-- Box 1: invoice (invoice scenario) / national ID card (card scenario) -->
+                <div id="slotWrap-id" class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-indigo-500/25 shadow-sm hover:border-indigo-500/40 transition">
                     <div class="flex items-center justify-between">
-                        <label class="block text-xs font-bold text-indigo-300">
-                            🪪 1. بطاقة الرقم القومي
+                        <label id="slot1Label" class="block text-xs font-bold text-indigo-300">
+                            🧾 1. صورة الفاتورة
                         </label>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-700/70 text-slate-300 font-bold">اختياري</span>
+                        <span id="slot1Req" class="text-[10px] px-1.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-200 font-bold">مطلوب</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -278,9 +315,9 @@
                     <div id="idDropZone" class="upload-slot p-2 rounded-xl flex flex-col items-center justify-center text-center cursor-pointer min-h-[90px] relative overflow-hidden group">
                         <div id="idPlaceholder" class="space-y-1 pointer-events-none">
                             <div class="w-7 h-7 rounded-lg bg-indigo-500/15 text-indigo-400 flex items-center justify-center text-lg mx-auto group-hover:scale-110 transition">
-                                🪪
+                                🧾
                             </div>
-                            <p class="text-xs font-bold text-slate-200">اضغط لفتح المعرض أو اسحب هنا</p>
+                            <p id="idPlaceholderText" class="text-xs font-bold text-slate-200">صور الفاتورة أو اسحبها هنا</p>
                         </div>
                         <div id="idPreviewContainer" class="hidden flex flex-col items-center gap-1.5 w-full">
                             <img id="idPreviewImg" class="max-h-24 rounded-lg object-contain shadow border border-slate-700" alt="معاينة البطاقة">
@@ -289,15 +326,16 @@
                             </button>
                         </div>
                     </div>
+                    <div id="state-id" class="hidden"></div>
                 </div>
 
                 <!-- Box 2: ZeroTech DVR Screen -->
-                <div class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-violet-500/25 shadow-sm hover:border-violet-500/40 transition">
+                <div id="slotWrap-dev" class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-violet-500/25 shadow-sm hover:border-violet-500/40 transition">
                     <div class="flex items-center justify-between">
                         <label class="block text-xs font-bold text-violet-300">
-                            📺 2. شاشة استرداد الباسورد
+                            📺 2. شاشة استرداد الباسورد (الماك)
                         </label>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-violet-500/20 text-violet-200 font-bold">مطلوب</span>
+                        <span id="slot2Req" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-700/70 text-slate-300 font-bold">اختياري</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -320,7 +358,7 @@
                             <div class="w-7 h-7 rounded-lg bg-violet-500/15 text-violet-400 flex items-center justify-center text-lg mx-auto group-hover:scale-110 transition">
                                 🖥️
                             </div>
-                            <p class="text-xs font-bold text-slate-200">اضغط لفتح المعرض أو اسحب هنا</p>
+                            <p id="devPlaceholderText" class="text-xs font-bold text-slate-200">صور الشاشة لو معاك، أو سيبها فاضية</p>
                         </div>
                         <div id="devPreviewContainer" class="hidden flex flex-col items-center gap-1.5 w-full">
                             <img id="devPreviewImg" class="max-h-24 rounded-lg object-contain shadow border border-slate-700" alt="معاينة الشاشة">
@@ -329,15 +367,16 @@
                             </button>
                         </div>
                     </div>
+                    <div id="state-dev" class="hidden"></div>
                 </div>
 
                 <!-- Box 3: ZeroTech S/N & Model Barcode Sticker -->
-                <div class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-amber-500/25 shadow-sm hover:border-amber-500/40 transition">
+                <div id="slotWrap-sn" class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-amber-500/25 shadow-sm hover:border-amber-500/40 transition">
                     <div class="flex items-center justify-between">
                         <label class="block text-xs font-bold text-amber-300">
                             🏷️ 3. استيكر السيريال والموديل
                         </label>
-                        <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-bold">مطلوب</span>
+                        <span id="slot3Req" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-700/70 text-slate-300 font-bold">اختياري</span>
                     </div>
 
                     <!-- Direct Action Buttons: Camera & Gallery -->
@@ -360,7 +399,7 @@
                             <div class="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center text-lg mx-auto group-hover:scale-110 transition">
                                 🏷️
                             </div>
-                            <p class="text-xs font-bold text-slate-200">اضغط لفتح المعرض أو اسحب هنا</p>
+                            <p id="snPlaceholderText" class="text-xs font-bold text-slate-200">صور الاستيكر لو معاك، أو سيبها فاضية</p>
                         </div>
                         <div id="snPreviewContainer" class="hidden flex flex-col items-center gap-1.5 w-full">
                             <img id="snPreviewImg" class="max-h-24 rounded-lg object-contain shadow border border-slate-700" alt="معاينة استيكر السيريال">
@@ -369,12 +408,15 @@
                             </button>
                         </div>
                     </div>
+                    <div id="state-sn" class="hidden"></div>
                 </div>
 
             </div>
 
+            <div id="unclearHint" style="display:none" class="mt-3 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-3"></div>
+
             <!-- Analyze Action Button -->
-            <div class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
+            <div id="analyzeRow" class="mt-6 flex flex-col sm:flex-row items-center justify-center gap-4">
                 <button id="btnAnalyze" onclick="processDualImages()" class="w-full sm:w-auto px-8 py-3.5 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-500 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white font-bold text-base shadow-xl hover:shadow-indigo-500/25 transition transform active:scale-95 flex items-center justify-center gap-2">
                     <span>✨ فحص واستخراج البيانات بالذكاء الاصطناعي</span>
                 </button>
@@ -393,16 +435,16 @@
         <div id="repRequestPanel" class="hidden rounded-3xl shadow-2xl border p-5 md:p-6"></div>
 
         <!-- Middle Section: Extracted Data Review & Editable Fields -->
-        <div id="reviewSection" class="hidden glass-card p-5 md:p-8 rounded-3xl shadow-2xl space-y-6">
+        <div id="reviewSection" class="glass-card p-5 md:p-8 rounded-3xl shadow-2xl space-y-6">
             <div class="flex items-center justify-between pb-4 border-b border-slate-800">
                 <div>
                     <h2 class="text-lg md:text-xl font-bold text-white flex items-center gap-2">
-                        <span>📝 خطوة 2: مراجعة البيانات وتأكيد الحفظ</span>
+                        <span>📝 خطوة 2: بيانات المعاملة</span>
                     </h2>
-                    <p class="text-xs text-slate-400">يمكنك تعديل أي حقل يدوياً إذا لزم الأمر قبل الإدخال النهائي في الإكسل</p>
+                    <p class="text-xs text-slate-400">اكتب اللي مش مقروء بإيدك من الأول، أو خلّي الفحص يقراه من الصور. راجع الأرقام قبل الحفظ.</p>
                 </div>
                 <div class="px-3 py-1 rounded-xl bg-indigo-500/10 text-indigo-300 text-xs font-bold border border-indigo-500/20">
-                    مستخرج بواسطة AI 100%
+                    كتابة بإيدك أو بالفحص
                 </div>
             </div>
 
@@ -414,7 +456,7 @@
                         <span>👤 بيانات صاحب المعاملة</span>
                     </h3>
                     <div>
-                        <label class="block text-xs text-slate-400 mb-1">اسم العميل بالكامل</label>
+                        <label class="block text-xs text-slate-400 mb-1">اسم العميل بالكامل <span id="custNameReq" class="text-[10px] text-amber-300">(اختياري في حالة بدون إثبات)</span></label>
                         <input id="inputCustomerName" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-bold text-white" placeholder="اسم العميل">
                     </div>
                     <div>
@@ -435,6 +477,7 @@
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">عنوان الماك (MAC Address)</label>
                         <input id="inputMacAddress" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono font-bold text-violet-300 uppercase" placeholder="585B690E25CA">
+                        <p id="macReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
@@ -444,6 +487,7 @@
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">سيريال الجهاز (S/N)</label>
                             <input id="inputSerialNumber" type="text" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono font-bold text-emerald-400 uppercase" placeholder="ZTDX-EG8CH-400-7996">
+                            <p id="serialReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                         </div>
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">تاريخ ووقت الشاشة</label>
@@ -460,8 +504,9 @@
 
             <!-- Save Row Button -->
             <div class="pt-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-800">
+                <div id="saveBlockNote" style="display:none" class="w-full text-[11px] font-bold text-amber-300"></div>
                 <button id="btnSave" onclick="saveRecordToSheets()" class="w-full sm:w-auto px-8 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xl hover:shadow-emerald-500/25 transition flex items-center justify-center gap-2">
-                    <span>💾 حفظ في Google Sheets وإتمام المعاملة</span>
+                    <span id="btnSaveLabel">💾 احفظ المعاملة</span>
                 </button>
             </div>
         </div>
@@ -855,6 +900,11 @@
         // Application Startup
         document.addEventListener('DOMContentLoaded', () => {
             initSystemSettings();
+            setEvidenceScenario(evidenceScenario);
+            ['inputMacAddress', 'inputSerialNumber'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('input', refreshDeviceIdRequirement);
+            });
             // أول حاجة: آخر قيم مشتركة محفوظة على الجهاز (عشان يشتغل أوفلاين من غير ما يفقد الأرقام).
             applySharedSettings(getSharedSettings(), 'cache');
             initUsersDatabase();
@@ -1005,6 +1055,9 @@
             const body = Object.assign({}, payload);
             const t = accessToken();
             if (t) body.token = t;
+            // جلسة موقّعة مع كل كتابة: السيرفر (v10) بيرفض أي كتابة من غيرها.
+            const s = sessionToken();
+            if (s) body.session = s;
             const res = await fetch(webhookUrl(), {
                 method: 'POST',
                 headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1438,7 +1491,22 @@
                 const data = await sheetPost(body);
                 if (data && data.status === 'success') return true;
                 if (data && data.error === 'unauthorized') {
-                    Swal.fire({ icon: 'error', title: 'مفتاح الوصول مرفوض', text: 'مفتاح الوصول للسجل غير صحيح. اطلب من المدير العام تحديثه من الإعدادات.' });
+                    const needSession = String(data.reason || '') === 'need_session';
+                    Swal.fire({
+                        icon: 'error',
+                        title: needSession ? 'الجلسة انتهت' : 'مفتاح الوصول مرفوض',
+                        text: needSession
+                            ? 'الجلسة انتهت على الجهاز ده. اعمل خروج وادخل تاني، وبعدها احفظ المعاملة.'
+                            : 'مفتاح الوصول للسجل غير صحيح. اطلب من المدير العام تحديثه من الإعدادات.'
+                    });
+                    return false;
+                }
+                if (data && data.error === 'missing_device_ids') {
+                    Swal.fire({ icon: 'warning', title: 'السيرفر رفض الحفظ', text: 'المعاملة من غير ماك أو من غير سيريال مبتتحفظش. اكتب الرقم الناقص وحاول تاني.' });
+                    return false;
+                }
+                if (data && data.error === 'forbidden') {
+                    Swal.fire({ icon: 'error', title: 'غير مصرح', text: String(data.reason || '') === 'master_only' ? 'الموافقة أو الرفض أو الحذف للماستر بس.' : 'الإجراء ده مش لحسابك.' });
                     return false;
                 }
                 enqueueOutbox(body);
@@ -2692,6 +2760,7 @@
                 e.stopPropagation();
                 e.preventDefault();
             }
+            slotState[type === 'id' ? 'id' : type === 'sn' ? 'sn' : 'dev'] = null;
             if (type === 'id') {
                 idBase64 = null;
                 document.getElementById('idCameraInput').value = '';
@@ -2799,7 +2868,10 @@
             resetSlot('dev');
             resetSlot('sn');
             document.getElementById('inputSerialNumber').value = '';
-            document.getElementById('reviewSection').classList.add('hidden');
+            slotState = { id: null, dev: null, sn: null };
+            renderUnclearHint([]);
+            markMissingInputs();
+            updateSlotStates();
             document.getElementById('securityBanner').classList.add('hidden');
         }
 
@@ -2897,12 +2969,186 @@
             throw proxyError || new Error('تعذر استدعاء الذكاء الاصطناعي، يرجى المحاولة مرة أخرى.');
         }
 
+        // ==========================================
+        // PART 4 — حالات الإثبات: فاتورة / بطاقة / بدون إثبات
+        // الحالة بتتختار مرة واحدة، وكل صورة ليها حالتها (اتقرت / مش واضحة).
+        // ==========================================
+        let evidenceScenario = 'invoice';
+        let slotState = { id: null, dev: null, sn: null };
+
+        // الصور هي اللي بتشتغل: صورة واضحة اتقرت = الحقل مليان ومفيش كتابة مطلوبة.
+        // صورة مش واضحة أو مفيش صورة = الحقل مطلوب، والحفظ بيتوقف لحد ما يتكتب، وبيقول السبب.
+        // مفتاح للإيقاف لو احتجناه: localStorage.setItem('p4_require_device_ids','off') + تحديث الصفحة.
+        function requireDeviceIds() {
+            try { return localStorage.getItem('p4_require_device_ids') !== 'off'; } catch (e) { return true; }
+        }
+
+        function deviceIdRequirement() {
+            const out = { mac: '', serial: '' };
+            if (!requireDeviceIds()) return out;
+            const macVal = (document.getElementById('inputMacAddress').value || '').trim();
+            const snVal = (document.getElementById('inputSerialNumber').value || '').trim();
+            if (!macVal) {
+                out.mac = (devBase64 && slotState.dev === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
+                    : devBase64 ? 'الصورة لسه ما اتقرتش، اكتب الماك أو اضغط فحص'
+                        : 'مفيش صورة للشاشة، اكتب الماك اللي فيها';
+            }
+            if (!snVal) {
+                out.serial = (snBase64 && slotState.sn === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
+                    : snBase64 ? 'الصورة لسه ما اتقرتش، اكتب السيريال أو اضغط فحص'
+                        : 'مفيش صورة للاستيكر، اكتب السيريال اللي فيها';
+            }
+            return out;
+        }
+
+        function refreshDeviceIdRequirement() {
+            const req = deviceIdRequirement();
+            const paint = function (inputId, noteId, msg, hint, example) {
+                const input = document.getElementById(inputId);
+                const note = document.getElementById(noteId);
+                if (input) {
+                    input.style.borderColor = msg ? '#f59e0b' : '';
+                    input.style.boxShadow = msg ? '0 0 0 2px rgba(245,158,11,0.18)' : '';
+                    // الحقل المطلوب ميعرضش رقم مثال: ممكن يتقري كأنه قيمة متسجلة.
+                    input.placeholder = msg ? hint : example;
+                }
+                if (note) {
+                    note.textContent = msg ? 'مطلوب: ' + msg : '';
+                    note.style.display = msg ? '' : 'none';
+                }
+            };
+            paint('inputMacAddress', 'macReqNote', req.mac, 'اكتب الماك', '585B690E25CA');
+            paint('inputSerialNumber', 'serialReqNote', req.serial, 'اكتب السيريال', 'ZTDX-EG8CH-400-7996');
+            const box = document.getElementById('saveBlockNote');
+            if (box) {
+                const parts = [];
+                if (req.mac) parts.push('الماك');
+                if (req.serial) parts.push('السيريال');
+                box.textContent = parts.length ? 'الحفظ متوقف لحد ما تكتب: ' + parts.join(' و ') : '';
+                box.style.display = parts.length ? '' : 'none';
+            }
+            return req;
+        }
+
+        function setEvidenceScenario(s) {
+            evidenceScenario = (s === 'card' || s === 'none') ? s : 'invoice';
+            const show = function (id, on) {
+                const el = document.getElementById(id);
+                if (el) el.style.display = on ? '' : 'none';
+            };
+            ['invoice', 'card', 'none'].forEach(function (k) {
+                const card = document.getElementById('scn-' + k);
+                const dot = document.getElementById('scnDot-' + k);
+                const on = (k === evidenceScenario);
+                if (card) {
+                    card.className = on
+                        ? 'w-full text-right p-3 rounded-2xl border-2 border-indigo-500 bg-indigo-500/10 flex items-center gap-2.5 transition'
+                        : 'w-full text-right p-3 rounded-2xl border border-slate-700 bg-slate-900/40 flex items-center gap-2.5 transition';
+                }
+                if (dot) {
+                    dot.className = on
+                        ? 'w-4 h-4 rounded-full border-4 border-indigo-500 bg-indigo-500 shrink-0'
+                        : 'w-4 h-4 rounded-full border-2 border-slate-600 shrink-0';
+                }
+            });
+
+            // مكان الشاشة والاستيكر موجودين في كل الحالات: تصورهم لو معاك، أو تسيبهم فاضيين.
+            // اللي بيتغير بين الحالات هو صورة الإثبات بس (فاتورة / بطاقة / مفيش).
+            show('slotWrap-id', evidenceScenario !== 'none');
+            show('slotWrap-dev', true);
+            show('slotWrap-sn', true);
+            show('analyzeRow', true);
+            show('noProofNote', evidenceScenario === 'none');
+            show('custNameReq', evidenceScenario === 'none');
+
+            const l1 = document.getElementById('slot1Label');
+            const ph1 = document.getElementById('idPlaceholderText');
+            const step1 = document.getElementById('step1Title');
+            if (l1) l1.textContent = evidenceScenario === 'card' ? '🪪 1. صورة البطاقة' : '🧾 1. صورة الفاتورة';
+            if (ph1) ph1.textContent = evidenceScenario === 'card' ? 'صور البطاقة أو اسحبها هنا' : 'صور الفاتورة أو اسحبها هنا';
+            if (step1) step1.textContent = evidenceScenario === 'none' ? '📸 خطوة 1: اختيار الحالة' : '📸 خطوة 1: اختيار الحالة والصور';
+
+            const bl = document.getElementById('btnSaveLabel');
+            if (bl) bl.textContent = evidenceScenario === 'none' ? '📨 سجّل وابعت للموافقة' : '💾 احفظ المعاملة';
+
+            // حقول البيانات مفتوحة من أول الشاشة في كل الحالات، مش مستنية الفحص.
+            const rs = document.getElementById('reviewSection');
+            if (rs) rs.classList.remove('hidden');
+            refreshDeviceIdRequirement();
+            updateSlotStates();
+        }
+
+        function slotStateHtml(kind) {
+            const st = slotState[kind];
+            if (!st) return '';
+            if (st === 'ok') {
+                return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-bold">✓ اتقرت</span>';
+            }
+            return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[10px] font-bold">؟ مش واضحة</span>' +
+                '<button type="button" onclick="triggerCamera(\'' + kind + '\')" class="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[10px] font-bold">📷 صور تاني</button>';
+        }
+
+        function updateSlotStates() {
+            ['id', 'dev', 'sn'].forEach(function (kind) {
+                const el = document.getElementById('state-' + kind);
+                const wrap = document.getElementById('slotWrap-' + kind);
+                const has = kind === 'id' ? !!idBase64 : kind === 'dev' ? !!devBase64 : !!snBase64;
+                const html = has ? slotStateHtml(kind) : '';
+                if (el) {
+                    el.innerHTML = html;
+                    el.className = html ? 'flex items-center justify-center gap-1.5 mt-1.5 flex-wrap' : 'hidden';
+                }
+                if (wrap) {
+                    const amber = has && slotState[kind] === 'unclear';
+                    wrap.style.borderColor = amber ? '#f59e0b' : '';
+                }
+            });
+        }
+
+        function renderUnclearHint(list) {
+            const box = document.getElementById('unclearHint');
+            if (!box) return;
+            if (!list || !list.length) {
+                box.style.display = 'none';
+                box.innerHTML = '';
+                return;
+            }
+            box.style.display = '';
+            box.innerHTML = '<div class="flex items-start gap-2 text-[11px] text-amber-200">' +
+                '<span class="text-base leading-none">؟</span>' +
+                '<div><p class="font-bold">' + esc(list.join('، ')) + ' مش واضحة في الصور.</p>' +
+                '<p class="text-amber-300/80 mt-0.5">اكتبها بإيدك في الخانات تحت، أو صوّرها تاني في نور أحسن.</p></div></div>';
+        }
+
+        // الحقول الناقصة بعد القراءة = اللي بيتفتح بإيد.
+        function markMissingInputs() {
+            const pairs = [
+                ['inputCustomerName', !document.getElementById('inputCustomerName').value.trim() && evidenceScenario !== 'none'],
+                ['inputNationalId', !document.getElementById('inputNationalId').value.trim() && evidenceScenario !== 'none'],
+                ['inputMacAddress', !document.getElementById('inputMacAddress').value.trim()],
+                ['inputSerialNumber', !document.getElementById('inputSerialNumber').value.trim()],
+                ['inputDeviceModel', !document.getElementById('inputDeviceModel').value.trim()]
+            ];
+            pairs.forEach(function (p) {
+                const el = document.getElementById(p[0]);
+                if (!el) return;
+                el.style.borderColor = p[1] ? '#f59e0b' : '';
+                el.style.boxShadow = p[1] ? '0 0 0 2px rgba(245,158,11,0.18)' : '';
+            });
+            return pairs.filter(function (p) { return p[1]; }).map(function (p) {
+                return p[0] === 'inputCustomerName' ? 'اسم العميل'
+                    : p[0] === 'inputNationalId' ? 'الرقم القومي'
+                        : p[0] === 'inputMacAddress' ? 'الماك'
+                            : p[0] === 'inputSerialNumber' ? 'السيريال' : 'الموديل';
+            });
+        }
+
         async function processDualImages() {
             if (!idBase64 && !devBase64 && !snBase64) {
                 Swal.fire({
                     icon: 'warning',
                     title: 'لا توجد صور لفحصها',
-                    text: 'أضف صورة واحدة على الأقل: شاشة استرداد الباسورد (الماك)، استيكر السيريال، أو بطاقة الرقم القومي.',
+                    text: 'مفيش صور مضافة. تقدر تكتب الماك والسيريال والموديل بإيدك في الخانات تحت، أو تضيف صورة وتفحصها.',
                     confirmButtonText: 'حسناً'
                 });
                 return;
@@ -2921,6 +3167,13 @@
 2. الرقم القومي المكون من 14 رقم باللغة الإنجليزية (national_id)
 3. المحافظة والعنوان (address)
 أرجع النتيجة بصيغة JSON فقط: {"customer_name": "...", "national_id": "...", "address": "..."}`;
+                const promptInvoice = `أنت خبير في قراءة فواتير شراء كاميرات المراقبة وأجهزة DVR. استخرج بدقة:
+1. اسم العميل بالكامل (customer_name)
+2. الرقم القومي 14 رقم إن كان مكتوباً في الفاتورة (national_id)
+3. العنوان أو المحافظة (address)
+4. سيريال الجهاز إن كان مكتوباً (serial_number)
+5. موديل الجهاز إن كان مكتوباً (device_model)
+أرجع النتيجة بصيغة JSON فقط: {"customer_name": "...", "national_id": "...", "address": "...", "serial_number": "...", "device_model": "..."}`;
                 const promptDev = `أنت خبير في قراءة شاشات استرداد كلمة المرور لأجهزة كاميرات المراقبة DVR (ZeroTech / Dahua). استخرج بدقة:
 1. عنوان الماك (mac_address) المكون من 12 خانة هكساديسيمال بدون نقط أو مسافات.
 2. موديل الجهاز (device_model).
@@ -2932,27 +3185,37 @@
 2. موديل الجهاز (device_model) المكتوب بعد MODEL: مثل ZTDX-EG8CH
 أرجع النتيجة بصيغة JSON فقط: {"serial_number": "...", "device_model": "..."}`;
 
-                // Sequential processing to prevent concurrency rate limits / 503 errors
+                // 1) الصورة الأولى: فاتورة (حالة الفاتورة) أو بطاقة (حالة البطاقة)
                 if (idBase64) {
                     Swal.update({
-                        html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-indigo-300 font-bold">جاري قراءة بطاقة الرقم القومي المصرية...</p></div>'
+                        html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-indigo-300 font-bold">' +
+                            (evidenceScenario === 'card' ? 'جاري قراءة البطاقة...' : 'جاري قراءة الفاتورة...') + '</p></div>'
                     });
-                    const idData = await callGeminiVision(idBase64, promptId);
-                    document.getElementById('inputCustomerName').value = idData.customer_name || '';
-                    document.getElementById('inputNationalId').value = (idData.national_id || '').replace(/[^0-9]/g, '');
-                    document.getElementById('inputAddress').value = idData.address || '';
+                    const firstPrompt = evidenceScenario === 'card' ? promptId : promptInvoice;
+                    const d1 = await callGeminiVision(idBase64, firstPrompt);
+                    if (d1.customer_name) document.getElementById('inputCustomerName').value = d1.customer_name;
+                    if (d1.national_id) document.getElementById('inputNationalId').value = String(d1.national_id).replace(/[^0-9]/g, '');
+                    if (d1.address) document.getElementById('inputAddress').value = d1.address;
+                    if (evidenceScenario === 'invoice') {
+                        if (d1.serial_number) document.getElementById('inputSerialNumber').value = String(d1.serial_number).toUpperCase();
+                        if (d1.device_model) document.getElementById('inputDeviceModel').value = d1.device_model;
+                    }
+                    slotState.id = (d1.customer_name || d1.national_id) ? 'ok' : 'unclear';
                 }
 
+                // 2) شاشة استعادة الباسورد (حالة الفاتورة بس): الماك ووقت الشاشة
                 let devData = null;
                 if (devBase64) {
                     Swal.update({
                         html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-violet-300 font-bold">جاري قراءة ماك وشاشة الجهاز...</p></div>'
                     });
                     devData = await callGeminiVision(devBase64, promptDev);
-                    document.getElementById('inputMacAddress').value = (devData.mac_address || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
-                    document.getElementById('inputDeviceTime').value = devData.device_time || '';
+                    if (devData.mac_address) document.getElementById('inputMacAddress').value = String(devData.mac_address).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+                    if (devData.device_time) document.getElementById('inputDeviceTime').value = devData.device_time;
+                    slotState.dev = document.getElementById('inputMacAddress').value ? 'ok' : 'unclear';
                 }
 
+                // 3) استيكر السيريال والموديل (حالة الفاتورة بس)
                 let snData = null;
                 if (snBase64) {
                     Swal.update({
@@ -2960,8 +3223,9 @@
                     });
                     snData = await callGeminiVision(snBase64, promptSn);
                     if (snData.serial_number) {
-                        document.getElementById('inputSerialNumber').value = snData.serial_number;
+                        document.getElementById('inputSerialNumber').value = String(snData.serial_number).toUpperCase();
                     }
+                    slotState.sn = document.getElementById('inputSerialNumber').value ? 'ok' : 'unclear';
                 }
 
                 // Device model: preference from serial sticker if present, else DVR screen
@@ -2977,19 +3241,17 @@
 
                 await performCrossCheck(document.getElementById('inputNationalId').value, document.getElementById('inputMacAddress').value, document.getElementById('inputSerialNumber').value);
 
+                // كل صورة بتاخد حالتها، والناقص بيتفتح بالكتابة بدل ما التسجيل يتقفل.
+                updateSlotStates();
+                renderUnclearHint(markMissingInputs());
+                refreshDeviceIdRequirement();
+
                 document.getElementById('reviewSection').classList.remove('hidden');
                 Swal.close();
                 document.getElementById('reviewSection').scrollIntoView({ behavior: 'smooth' });
                 renderRepRequestPanel();
 
-                // الحفظ تلقائي: الاستخراج خلص، فالمعاملة بتتحفظ على سجل الماستر من غير زرار.
-                if (!window.__autoSaving) {
-                    window.__autoSaving = true;
-                    window.__lastSaveWasAuto = true;
-                    try { await saveRecordToSheets(); }
-                    catch (e) { console.warn('auto-save failed:', e); }
-                    finally { window.__autoSaving = false; }
-                }
+                // الحفظ بقى بزرار: الأرقام اللي مش واضحة بتتكتب الأول، فمفيش حفظ تلقائي قبل المراجعة.
 
             } catch (err) {
                 console.error(err);
@@ -3114,6 +3376,24 @@
         // SAVE TRANSACTION & WHATSAPP DISPATCH
         // ==========================================
         async function saveRecordToSheets() {
+            // الماك والسيريال: الحفظ بيتوقف لو حقل مطلوب فاضي (صورة مش واضحة أو مفيش صورة).
+            const needIds = refreshDeviceIdRequirement();
+            if (needIds.mac || needIds.serial) {
+                const rows = [];
+                if (needIds.mac) rows.push('<li>الماك: ' + esc(needIds.mac) + '</li>');
+                if (needIds.serial) rows.push('<li>السيريال: ' + esc(needIds.serial) + '</li>');
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'الحفظ متوقف',
+                    html: '<p class="text-xs text-slate-300 mb-2">اكتب اللي جوه الصورة الأول، وبعدها احفظ:</p>' +
+                        '<ul class="text-[11px] text-amber-300 text-right space-y-1 list-disc pr-5">' + rows.join('') + '</ul>',
+                    confirmButtonText: 'حسناً'
+                });
+                const firstId = needIds.mac ? 'inputMacAddress' : 'inputSerialNumber';
+                const firstEl = document.getElementById(firstId);
+                if (firstEl) { firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); firstEl.focus(); }
+                return;
+            }
             const form = readFormValues();
             const customerName = form.customer_name;
             const nationalId = form.national_id;
@@ -3390,9 +3670,17 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         }
 
         function renderFilteredTable(records) {
-            // سطور طلبات الموافقة بس هي اللي بتختفي من الجدول؛ المعاملة المكتملة بتفضل ظاهرة
-            // حتى لو ملاحظاتها فيها تاج ZPREQ من مسار الموافقة القديم.
-            records = (records || []).filter(r => !isRequestStatusRow(r));
+            // Approval-flow rows: الطلب اللي لسه معلّق بيظهر في السجل بشارة كهرمانية،
+            // والباقي (موافقة/رفض/إلغاء) بيفضل في لوحة الطلبات وبس.
+            const reqIndex = buildRequestIndex(records || []);
+            records = (records || []).filter(function (r) {
+                // التمييز بحالة السطر: المعاملة المكتملة بيفضل في ملاحظاتها تاج ZPREQ من
+                // مسار الموافقة القديم، ولو استبعدناها بالتاج كانت اختفت من السجل.
+                if (!isRequestStatusRow(r)) return true;
+                if (requestKindOf(r) !== 'pending') return false;
+                const entry = reqIndex.get(requestTokenOf(r));
+                return !(entry && entry.decision);
+            });
 
             const branchMatch = r => canSeeRecord(r);
 
@@ -3420,6 +3708,13 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             if (s.indexOf('مكرر') > -1 || s.indexOf('تكرار') > -1) return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
             if (s.indexOf('عميل حالي') > -1) return 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30';
             return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+        }
+
+        // الاسم اللي بيتعرض: الشرطة اللي بتتحط مكان الاسم الفاضي مش اسم عميل.
+        function displayCustomerName(v) {
+            const t = String(v == null ? '' : v).trim();
+            if (!t || t === '—' || t === '-' || t === '–') return 'بدون اسم';
+            return t;
         }
 
         function cardDate(r) {
@@ -3470,27 +3765,34 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 const key = esc(cardDomKey(r.id, r.mac_address, idx));
                 const when = cardDate(r);
                 const st = String(r.security_status || 'سليم');
+                const isReq = isRequestStatusRow(r);
+                const reqMeta = isReq ? parseRequestNote(r.duplicate_confirm_note) : null;
+                const stText = isReq ? 'بانتظار موافقة الماستر' : st;
+                const stTone = isReq ? 'bg-amber-500/20 text-amber-300 border-amber-500/40' : recordTone(st);
+                const reqBtns = (isReq && currentUser && currentUser.role === 'master')
+                    ? '<div class="flex gap-2 pt-1"><button onclick="approveRequest(&quot;' + esc(requestTokenOf(r)) + '&quot;)" class="flex-1 min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">✅ موافقة</button><button onclick="rejectRequest(&quot;' + esc(requestTokenOf(r)) + '&quot;)" class="flex-1 min-h-[42px] rounded-xl bg-red-600/80 hover:bg-red-500 text-white text-xs font-bold">⛔ رفض</button></div>'
+                    : '';
                 const note = r.duplicate_confirm_note ? '<div><span class="text-slate-500">ملاحظات:</span> ' + esc(r.duplicate_confirm_note) + '</div>' : '';
-                const del = (currentUser && currentUser.role === 'master' && !r._pending)
+                const del = (currentUser && currentUser.role === 'master' && !r._pending && !isReq)
                     ? '<button onclick="confirmDeleteRecord(&quot;' + id + '&quot;,&quot;' + esc(String(r.mac_address || '')) + '&quot;)" class="mt-2 w-full min-h-[44px] rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs font-bold">🗑️ حذف المعاملة</button>'
                     : '';
                 return '<div class="rounded-2xl bg-slate-900/60 border border-slate-700/60 overflow-hidden" data-card="' + key + '" data-id="' + id + '" data-mac="' + macAttr + '">' +
                     '<button type="button" onclick="toggleRecordCard(&quot;' + id + '&quot;,&quot;' + macAttr + '&quot;,' + idx + ')" class="w-full text-right p-3.5 flex items-start gap-3 active:bg-slate-800/60">' +
                         '<div class="flex-1 min-w-0 space-y-1.5">' +
-                            '<p class="text-[15px] font-bold text-white leading-6 break-words">' + esc(r.customer_name || 'بدون اسم') + '</p>' +
+                            '<p class="text-[15px] font-bold text-white leading-6 break-words">' + esc(displayCustomerName(r.customer_name)) + '</p>' +
                             '<p class="text-[11px] text-slate-400 break-words">' + esc(r.device_model || 'بدون موديل') + ' · ' + esc(r.branch_name || '-') + (when ? ' · <span dir="ltr">' + esc(when) + '</span>' : '') + '</p>' +
-                            '<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ' + recordTone(st) + '">' + esc(st) + '</span>' +
+                            '<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ' + stTone + '">' + esc(stText) + '</span>' +
                         '</div>' +
                         '<span class="text-slate-500 text-base leading-none mt-1" id="chev-' + key + '">▾</span>' +
                     '</button>' +
                     '<div id="card-body-' + key + '" class="hidden border-t border-slate-700/60 px-3.5 py-3 space-y-1.5 text-[11px] text-slate-300">' +
                         '<div><span class="text-slate-500">الموظف:</span> ' + esc(r.employee_name || '-') + '</div>' +
-                        '<div><span class="text-slate-500">الرقم القومي:</span> <span class="font-mono">' + esc(r.national_id || '-') + '</span></div>' +
-                        '<div><span class="text-slate-500">الماك:</span> <span class="font-mono">' + esc(r.mac_address || '-') + '</span></div>' +
-                        '<div><span class="text-slate-500">السيريال:</span> <span class="font-mono">' + esc(r.serial_number || '-') + '</span></div>' +
+                        '<div><span class="text-slate-500">الرقم القومي:</span> <span class="font-mono">' + esc((reqMeta && reqMeta.nid) || r.national_id || '-') + '</span></div>' +
+                        '<div><span class="text-slate-500">الماك:</span> <span class="font-mono">' + esc((reqMeta && reqMeta.mac) || r.mac_address || '-') + '</span></div>' +
+                        '<div><span class="text-slate-500">السيريال:</span> <span class="font-mono">' + esc((reqMeta && reqMeta.serial) || r.serial_number || '-') + '</span></div>' +
                         '<div><span class="text-slate-500">وقت الجهاز:</span> <span dir="ltr">' + esc(r.device_time || '-') + '</span></div>' +
                         '<div><span class="text-slate-500">تاريخ التسجيل:</span> <span dir="ltr">' + esc(when || '-') + '</span></div>' +
-                        note + del +
+                        note + reqBtns + del +
                     '</div>' +
                 '</div>';
             }).join('');
@@ -3531,9 +3833,13 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             }
 
             tbody.innerHTML = records.map(r => {
+                const isReq = isRequestStatusRow(r);
+                const reqMeta = isReq ? parseRequestNote(r.duplicate_confirm_note) : null;
                 let badgeClass = 'bg-slate-800 text-slate-300';
-                const st = String(r.security_status || '');
-                if (st.includes('خطر') || st.includes('مسجل لشخص') || st.includes('أمني')) {
+                const st = isReq ? 'بانتظار موافقة الماستر' : String(r.security_status || '');
+                if (isReq) {
+                    badgeClass = 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
+                } else if (st.includes('خطر') || st.includes('مسجل لشخص') || st.includes('أمني')) {
                     badgeClass = 'bg-red-500/20 text-red-300 border border-red-500/30';
                 } else if (st.includes('مكرر') || st.includes('تكرار')) {
                     badgeClass = 'bg-amber-500/20 text-amber-300 border border-amber-500/30';
@@ -3548,16 +3854,21 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                         <td class="p-3.5 text-slate-500 font-mono">${r.id || '-'}</td>
                         <td class="p-3.5 font-bold text-white">${r.branch_name || '-'}</td>
                         <td class="p-3.5 text-indigo-300 font-semibold">${r.employee_name || '-'}</td>
-                        <td class="p-3.5 text-slate-200">${r.customer_name || '-'}</td>
-                        <td class="p-3.5 font-mono text-indigo-300">${r.national_id || '-'}</td>
-                        <td class="p-3.5 font-mono text-violet-300 uppercase font-bold">${r.mac_address || '-'}</td>
-                        <td class="p-3.5 font-mono text-emerald-400 font-bold">${r.serial_number || '-'}</td>
+                        <td class="p-3.5 text-slate-200">${displayCustomerName(r.customer_name)}</td>
+                        <td class="p-3.5 font-mono text-indigo-300">${(reqMeta && reqMeta.nid) || r.national_id || '-'}</td>
+                        <td class="p-3.5 font-mono text-violet-300 uppercase font-bold">${(reqMeta && reqMeta.mac) || r.mac_address || '-'}</td>
+                        <td class="p-3.5 font-mono text-emerald-400 font-bold">${(reqMeta && reqMeta.serial) || r.serial_number || '-'}</td>
                         <td class="p-3.5 text-slate-300 font-semibold">${r.device_model || '-'}</td>
                         <td class="p-3.5 font-mono text-xs text-slate-400">${r.device_time || '-'}</td>
                         <td class="p-3.5"><span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${r._pending ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : badgeClass}">${r._pending ? '⏳ لم تُرسل بعد' : (r.security_status || 'سليم')}</span></td>
                         <td class="p-3.5 font-mono text-[11px] text-slate-500">${r.created_at || '-'}</td>
                         <td class="p-3.5 text-center">
-                            ${currentUser && currentUser.role === 'master' && !r._pending ? `
+                            ${isReq && currentUser && currentUser.role === 'master' ? `
+                                <div class="flex items-center justify-center gap-1.5">
+                                    <button onclick="approveRequest('${requestTokenOf(r)}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition">✅ موافقة</button>
+                                    <button onclick="rejectRequest('${requestTokenOf(r)}')" class="px-2.5 py-1 rounded-lg bg-red-600/80 hover:bg-red-500 text-white text-xs font-bold transition">⛔ رفض</button>
+                                </div>
+                            ` : currentUser && currentUser.role === 'master' && !r._pending ? `
                                 <button onclick="confirmDeleteRecord('${r.id}','${String(r.mac_address || '').replace(/'/g, '')}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500 text-red-300 hover:text-white text-xs font-bold transition border border-red-500/30 shadow-sm" title="حذف المعاملة">
                                     <span>🗑️ حذف</span>
                                 </button>
@@ -3755,6 +4066,9 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             const branch = String(opts.branch || '');
             const configured = (opts.branches || []).filter(Boolean);
             // سطور طلبات الموافقة (معلّق/موافقة/رفض/ملغي) مش معاملات: مبتتحسبش في التقرير.
+            // المعاملة الحقيقية بتتسجل لوحدها بعد موافقة الماستر، فهي اللي بتتحسب.
+            // التمييز بحالة السطر مش بوجود تاج ZPREQ: المعاملة المكتملة بعد موافقة بيفضل
+            // في ملاحظاتها التاج، ولو استبعدناها بالتاج كنا هنشيل معاملات حقيقية من التقرير.
             const list = (records || []).filter(function (r) { return r && !r._pending && !isRequestStatusRow(r); });
 
             const dated = [];
@@ -4673,13 +4987,17 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         function collectMissingItems() {
             const v = readFormValues();
             const missing = [];
-            if (!devBase64) missing.push('صورة شاشة استرداد الباسورد (الماك)');
-            if (!snBase64) missing.push('صورة استيكر السيريال والموديل');
-            if (!v.customer_name) missing.push('اسم العميل');
-            if (!v.national_id) missing.push('الرقم القومي');
-            if (!v.mac_address) missing.push('عنوان الماك');
-            if (!v.serial_number) missing.push('سيريال الجهاز (S/N)');
+            if (evidenceScenario === 'invoice') {
+                if (!idBase64) missing.push('صورة الفاتورة');
+            } else if (evidenceScenario === 'card') {
+                if (!idBase64) missing.push('صورة البطاقة');
+            }
+            if (evidenceScenario !== 'none') {
+                if (!v.customer_name) missing.push('اسم العميل');
+                if (!v.national_id) missing.push('الرقم القومي');
+            }
             if (!v.device_model) missing.push('موديل الجهاز');
+            if (evidenceScenario === 'none') missing.push('إثبات المعاملة (فاتورة أو صورة بطاقة)');
             return missing;
         }
 
@@ -4696,7 +5014,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                 device_model: (base && base.device_model) || '',
                 device_time: (base && base.device_time) || '',
                 duplicate_confirm_note: (note || '-') + ' | ZPREQ:' + token + ':' + String(kind).toUpperCase(),
-                security_status: REQ_MARKS[kind] || REQ_MARK_PENDING
+                security_status: REQ_MARKS[kind] || REQ_MARK_PENDING,
+                created_by: currentUser ? currentUser.username : ''
             };
             const data = await sheetPost(payload);
             return !!(data && data.status === 'success');
@@ -5045,6 +5364,8 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
             if (d.customer_name || d.mac_address || d.serial_number) {
                 document.getElementById('reviewSection').classList.remove('hidden');
             }
+            // الحقول اللي اتملت من المسودة لازم تحدّث علامات «مطلوب».
+            refreshDeviceIdRequirement();
         }
 
         // ==========================================

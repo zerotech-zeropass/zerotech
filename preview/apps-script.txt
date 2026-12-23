@@ -13,7 +13,10 @@
  * from a master session; a cancellation only from the master or from the account that opened the
  * request. A transaction with an empty MAC or an empty serial is refused, unless the row is a
  * request row (طلب موافقة / موافقة / رفض / ملغي). `delete_record` is master-only. `created_by` is
- * written from the session, never from the request body. Nothing else changed.
+ * written from the session, never from the request body.
+ * صفحة قديمة على جهاز لسه ما حدّثش (طلب مفيهوش جلسة): مقبولة بالمفتاح ACCESS_TOKEN لحد
+ * LEGACY_WRITE_UNTIL بس، عشان ما يحصلش إن جهاز في فرع يرفض الحفظ فجأة بعد النشر. بعد التاريخ
+ * ده كل كتابة لازم جلسة. Nothing else changed.
  *
  * v9 — the employees tab.
  * New tab «الموظفين»: one row per employee, branch + name. `action=employees` (GET) returns the
@@ -122,6 +125,10 @@ function login_(b) {
 // ===== جلسات القراءة =====
 // التوكن موقّع بمفتاح السكربت، فمفيش حد يقدر يزوّر جلسة باسم حد تاني. الجلسة بتفضل 30 يوم.
 var SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+
+// صفحة قديمة (من قبل v10) مش بتبعت جلسة، فبنقبل كتابتها بمفتاح الوصول لحد التاريخ ده بس.
+// بعد كده كل كتابة لازم يكون معاها جلسة، وأي صفحة قديمة لازم تتحدّث الأول.
+var LEGACY_WRITE_UNTIL = Date.parse('2026-12-30T00:00:00Z');
 
 function sessionSecret_() {
   var p = props_();
@@ -775,9 +782,22 @@ function writeGuard_(sess, b) {
   return { ok: true, kind: isDecision ? 'decision' : isCancel ? 'cancel' : isRequest ? 'request' : 'transaction' };
 }
 
-function save_(b) {
+// مين اللي بيكتب؟ جلسة موقّعة، أو — في المهلة بس — جهاز على صفحة قديمة معاه مفتاح الوصول.
+function resolveWriter_(b) {
   var sess = readSession_(b.session);
-  if (!sess) return json_({ status: 'error', error: 'unauthorized', reason: 'need_session' });
+  if (sess) return { ok: true, legacy: false, sess: sess };
+  if (Date.now() < LEGACY_WRITE_UNTIL && tokenOk_(b.token)) {
+    var who = clean_(b.created_by);
+    return { ok: true, legacy: true,
+             sess: { username: who || 'legacy', role: who.toLowerCase() === 'admin' ? 'master' : 'sales', branch: '', legacy: true } };
+  }
+  return { ok: false, error: 'unauthorized', reason: 'need_session' };
+}
+
+function save_(b) {
+  var w = resolveWriter_(b);
+  if (!w.ok) return json_({ status: 'error', error: w.error, reason: w.reason });
+  var sess = w.sess;
   var gate = writeGuard_(sess, b);
   if (!gate.ok) return json_(gate);
   var ref = clean_(b.client_ref);
@@ -825,8 +845,9 @@ function save_(b) {
 }
 
 function del_(b) {
-  var sess = readSession_(b.session);
-  if (!sess || clean_(sess.role) !== 'master') return json_({ status: 'error', error: 'forbidden', reason: 'master_only' });
+  var w = resolveWriter_(b);
+  if (!w.ok || clean_(w.sess.role) !== 'master') return json_({ status: 'error', error: 'forbidden', reason: 'master_only' });
+  var sess = w.sess;
   var sh = sheet_();
   var g = grid_(sh);
   var id = clean_(b.id);
