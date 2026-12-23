@@ -458,6 +458,7 @@
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">اسم العميل بالكامل <span id="custNameReq" class="text-[10px] text-amber-300">(اختياري في حالة بدون إثبات)</span></label>
                         <input id="inputCustomerName" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-bold text-white" placeholder="اسم العميل">
+                        <p id="nameShortHint" style="display:none" class="mt-1.5 text-[11px] font-bold text-amber-300">راجع الاسم، يمكن ناقص</p>
                     </div>
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">الرقم القومي (14 رقم)</label>
@@ -2896,6 +2897,9 @@
                         image: base64Image,
                         mime_type: 'image/jpeg'
                     });
+                    // اسم الموديل اللي رد فعلاً (بيوصل من السيرفر من النسخة 11 وطالع): بيتسجل في الكونسول
+                    // عشان نعرف الموديل الأقوى اشتغل ولا رجع للاحتياطي، من غير أي كلام في الواجهة.
+                    if (data && data.model) console.log('gemini model:', data.model);
                     if (data && data.status === 'success' && data.text) return parseModelJson(data.text);
                     const err = new Error(
                         (data && data.error === 'gemini_not_configured')
@@ -2914,7 +2918,7 @@
         }
 
         async function callGeminiDirect(apiKey, base64Image, promptText) {
-            const modelsToTry = ["gemini-flash-lite-latest", "gemini-3.5-flash-lite"];
+            const modelsToTry = ["gemini-3.8-flash", "gemini-flash-latest", "gemini-3.5-flash-lite"];
             let lastError = null;
 
             for (const model of modelsToTry) {
@@ -2941,6 +2945,8 @@
                             await new Promise(r => setTimeout(r, 1200));
                             continue;
                         }
+                        // اسم موديل مش متاح للمفتاح (404/400) مايستاهلش محاولة تانية: نروح للموديل اللي بعده.
+                        if (response.status === 404 || response.status === 400) break;
                         if (!response.ok) {
                             const err = await response.text();
                             throw new Error(`Gemini Error (${response.status}): ${err}`);
@@ -3120,8 +3126,19 @@
                 '<p class="text-amber-300/80 mt-0.5">اكتبها بإيدك في الخانات تحت، أو صوّرها تاني في نور أحسن.</p></div></div>';
         }
 
+        // الاسم اللي بيتقرأ من صورة ممكن ينقص جزء: «يونس اسمع» بدل «يونس اسماعيل محمد عبد الرحمن».
+        // أقل من 3 أجزاء = تنبيه أصفر للمراجعة، والحفظ بيفضل مفتوح.
+        function namePartCount(v) {
+            return String(v || '').trim().split(/\s+/).filter(function (p) { return p.length > 0; }).length;
+        }
+
         // الحقول الناقصة بعد القراءة = اللي بيتفتح بإيد.
         function markMissingInputs() {
+            const nameEl = document.getElementById('inputCustomerName');
+            const nameShort = !!nameEl && evidenceScenario !== 'none' &&
+                nameEl.value.trim() !== '' && namePartCount(nameEl.value) < 3;
+            const shortHint = document.getElementById('nameShortHint');
+            if (shortHint) shortHint.style.display = nameShort ? '' : 'none';
             const pairs = [
                 ['inputCustomerName', !document.getElementById('inputCustomerName').value.trim() && evidenceScenario !== 'none'],
                 ['inputNationalId', !document.getElementById('inputNationalId').value.trim() && evidenceScenario !== 'none'],
@@ -3135,6 +3152,11 @@
                 el.style.borderColor = p[1] ? '#f59e0b' : '';
                 el.style.boxShadow = p[1] ? '0 0 0 2px rgba(245,158,11,0.18)' : '';
             });
+            // الاسم الموجود بس ناقص: نفس الإطار الأصفر، من غير ما يتحسب «ناقص» في قائمة التنبيه.
+            if (nameEl && nameShort) {
+                nameEl.style.borderColor = '#f59e0b';
+                nameEl.style.boxShadow = '0 0 0 2px rgba(245,158,11,0.18)';
+            }
             return pairs.filter(function (p) { return p[1]; }).map(function (p) {
                 return p[0] === 'inputCustomerName' ? 'اسم العميل'
                     : p[0] === 'inputNationalId' ? 'الرقم القومي'
@@ -3142,6 +3164,12 @@
                             : p[0] === 'inputSerialNumber' ? 'السيريال' : 'الموديل';
             });
         }
+
+        // لو عدّل الاسم بإيده، التنبيه بيتحدّث مع الكتابة.
+        (function () {
+            const el = document.getElementById('inputCustomerName');
+            if (el) el.addEventListener('input', function () { markMissingInputs(); });
+        })();
 
         async function processDualImages() {
             if (!idBase64 && !devBase64 && !snBase64) {
@@ -3162,18 +3190,23 @@
             });
 
             try {
-                const promptId = `أنت خبير في قراءة بطاقات الرقم القومي المصرية. استخرج بدقة تامة:
-1. اسم صاحب البطاقة (customer_name)
-2. الرقم القومي المكون من 14 رقم باللغة الإنجليزية (national_id)
-3. المحافظة والعنوان (address)
-أرجع النتيجة بصيغة JSON فقط: {"customer_name": "...", "national_id": "...", "address": "..."}`;
-                const promptInvoice = `أنت خبير في قراءة فواتير شراء كاميرات المراقبة وأجهزة DVR. استخرج بدقة:
-1. اسم العميل بالكامل (customer_name)
-2. الرقم القومي 14 رقم إن كان مكتوباً في الفاتورة (national_id)
-3. العنوان أو المحافظة (address)
-4. سيريال الجهاز إن كان مكتوباً (serial_number)
-5. موديل الجهاز إن كان مكتوباً (device_model)
-أرجع النتيجة بصيغة JSON فقط: {"customer_name": "...", "national_id": "...", "address": "...", "serial_number": "...", "device_model": "..."}`;
+                const promptId = `أنت خبير في قراءة بطاقات الرقم القومي المصرية. المطلوب الاسم الرباعي لصاحب البطاقة كما هو مطبوع.
+- خُد الاسم من خانة الاسم في البطاقة فقط: السطر المكتوب فيه اسم صاحب البطاقة، أو الخانات الأربع (الاسم الأول، اسم الأب، اسم الجد، اللقب).
+- اكتب الأجزاء الأربعة كلها بنفس ترتيبها المطبوع، مفصولة بمسافة واحدة، من غير ما تحذف جزء أو تضيف جزء مش موجود.
+- انقل الحروف زي ما هي مطبوعة بالعربي: الهمزات (أ إ آ) والتاء المربوطة (ة) والياء (ي) والألف المقصورة (ى). ممنوع توحيدها أو تحويلها، وممنوع كتابة الاسم بحروف إنجليزية أو بترجمة.
+- اكتب «عبد الله» و«عبد الرحمن» بنفس المسافة اللي في البطاقة، من غير لزق أو فصل.
+- متاخدش الاسم من عنوان البطاقة ولا من اسم مكتب الإصدار ولا من العنوان ولا من الرقم القومي ولا من أي كلمة زيادة زي «بطاقة الرقم القومي».
+- لو الاسم مش مقروء أو ناقص، رجّع "" في customer_name ومتخمّنش.
+- الرقم القومي 14 رقم باللاتيني زي ما هو، والعنوان أو المحافظة كما هي مطبوعة.
+أرجع JSON فقط: {"customer_name": "...", "national_id": "...", "address": "..."}`;
+                const promptInvoice = `أنت خبير في قراءة فواتير شراء كاميرات المراقبة وأجهزة DVR. المطلوب اسم المشتري كما هو مطبوع.
+- خُد الاسم من خانة العميل: «اسم العميل»، أو السطر اللي بعد «السيد/» أو «أ/» أو «م/»، أو «اسم المشتري».
+- اكتب الاسم كامل زي ما هو مطبوع بالعربي، بكل أجزائه وبنفس ترتيبها، وانقل الهمزات والتاء المربوطة والياء زي ما هي، من غير توحيد ولا ترجمة ولا كتابة بحروف إنجليزية.
+- شيل لقب الخطاب بس («السيد/»، «السادة/»، «أ/»، «م/») واكتب الاسم اللي بعده.
+- ممنوع تاخد اسم الشركة أو المتجر اللي في رأس الفاتورة، ولا اسم البائع أو المندوب أو التوقيع، ولا اسم المورد أو البنك، ولا أي اسم في خانات الأجهزة.
+- لو مفيش اسم عميل مكتوب، رجّع "" في customer_name ومتخمّنش.
+- الرقم القومي 14 رقم إن كان مكتوب، والعنوان أو المحافظة إن كانت مكتوبة، والسيريال والموديل زي ما هما مطبوعين.
+أرجع JSON فقط: {"customer_name": "...", "national_id": "...", "address": "...", "serial_number": "...", "device_model": "..."}`;
                 const promptDev = `أنت خبير في قراءة شاشات استرداد كلمة المرور لأجهزة كاميرات المراقبة DVR (ZeroTech / Dahua). استخرج بدقة:
 1. عنوان الماك (mac_address) المكون من 12 خانة هكساديسيمال بدون نقط أو مسافات.
 2. موديل الجهاز (device_model).
