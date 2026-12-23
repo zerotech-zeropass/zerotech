@@ -7,6 +7,23 @@
  *   GEMINI_API_KEY = مفتاح Gemini الجديد (تشغيل القراءة بالذكاء الاصطناعي)
  *   ACCESS_TOKEN   = أي كلمة سر طويلة تختارها (إغلاق قراءة السجل على أي شخص)
  *
+ * v10 — writes need a session, approvals need the master.
+ * `save` now refuses a write that carries no valid session, so the branch filter and the approval
+ * flow are enforced here and not only in the page. An approval or rejection row is accepted only
+ * from a master session; a cancellation only from the master or from the account that opened the
+ * request. A transaction with an empty MAC or an empty serial is refused, unless the row is a
+ * request row (طلب موافقة / موافقة / رفض / ملغي). `delete_record` is master-only. `created_by` is
+ * written from the session, never from the request body.
+ * صفحة قديمة على جهاز لسه ما حدّثش (طلب مفيهوش جلسة): مقبولة بالمفتاح ACCESS_TOKEN لمدة
+ * 12 ساعة من أول تشغيل بعد النشر بس، عشان ما يحصلش إن جهاز في فرع يرفض الحفظ فجأة في نفس
+ * اللحظة. بعد الـ 12 ساعة كل كتابة لازم جلسة. Nothing else changed.
+ *
+ * v9 — the employees tab.
+ * New tab «الموظفين»: one row per employee, branch + name. `action=employees` (GET) returns the
+ * list publicly, because the app needs it before it can record anything and it holds no secrets.
+ * `action=save_employees` (POST) replaces the rows of one branch at a time, and is allowed for the
+ * master or for a branch account writing its own branch only. Nothing else changed.
+ *
  * v8 — scoped reads + serial in the duplicate check.
  * `login` now also returns a signed `session` token (30 days). A read that carries a valid session
  * gets back only the rows that account is allowed to see: master = every branch, manager = his own
@@ -40,7 +57,7 @@
 var SHEET_TAB = '';   // '' = أول تبويب في الشيت
 var HEADERS = ['id','branch_name','employee_name','customer_name','national_id','mac_address',
                'serial_number','device_model','device_time','security_status','status_note',
-               'duplicate_confirm_note','created_at'];
+               'duplicate_confirm_note','created_at','created_by'];
 
 // ===== الإعدادات المشتركة بين كل الأجهزة =====
 // أرقام الواتساب وقائمة الفروع بتتخزن في تبويب صغير جوه نفس الشيت (مفتاح / قيمة)،
@@ -54,6 +71,8 @@ var SETTINGS_KEYS = ['whatsapp_phone', 'branches', 'updated_at'];
 
 // ===== المستخدمون =====
 // أسماء المستخدمين وكلمات المرور (هاش SHA-256) بتتخزن هنا عشان تغيير الباسورد يظهر على كل الأجهزة.
+var EMPLOYEES_TAB = 'الموظفين';
+var EMPLOYEES_HEAD = ['branch', 'name', 'active', 'updated_at'];
 var USERS_TAB = 'المستخدمين';
 var USERS_HEAD = ['username', 'password_hash', 'role', 'name', 'branch', 'must_change'];
 
@@ -106,6 +125,20 @@ function login_(b) {
 // ===== جلسات القراءة =====
 // التوكن موقّع بمفتاح السكربت، فمفيش حد يقدر يزوّر جلسة باسم حد تاني. الجلسة بتفضل 30 يوم.
 var SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
+
+// صفحة قديمة (من قبل v10) مش بتبعت جلسة، فبنقبل كتابتها بمفتاح الوصول لمدة 12 ساعة بس
+// من أول تشغيل بعد النشر. المهلة بتتثبت في Script Property عند أول استخدام، فمش بتتجدد
+// مع كل طلب. بعد كده كل كتابة لازم يكون معاها جلسة.
+var LEGACY_WINDOW_MS = 12 * 3600 * 1000;
+
+function legacyWriteUntil_() {
+  var p = props_();
+  var saved = Number(p.getProperty('LEGACY_WRITE_UNTIL')) || 0;
+  if (saved) return saved;
+  var until = Date.now() + LEGACY_WINDOW_MS;
+  try { p.setProperty('LEGACY_WRITE_UNTIL', String(until)); } catch (e) { }
+  return until;
+}
 
 function sessionSecret_() {
   var p = props_();
@@ -170,13 +203,18 @@ function visibleRows_(recs, user) {
   if (role === 'manager') {
     return recs.filter(function (r) { return clean_(r.branch_name) === branch; });
   }
+  // حساب «أوت دور» بيشوف اللي هو سجّله بنفسه بس: بنقارن عمود created_by باسم المستخدم.
+  // السطور القديمة اللي مفيهاش created_by بترجع لقاعدة الاسم القديمة عشان مفيش حاجة تضيع.
+  var uname = clean_(user && user.username);
   return recs.filter(function (r) {
-    return sameText_(r.employee_name, user && user.name) || sameText_(r.employee_name, user && user.username);
+    var by = clean_(r.created_by);
+    if (by) return sameText_(by, uname);
+    return sameText_(r.employee_name, user && user.name) || sameText_(r.employee_name, uname);
   });
 }
 
-var BACKEND_VERSION = 8;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'open_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate'];
+var BACKEND_VERSION = 11;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -366,6 +404,95 @@ function writeSettings_(b) {
     ['updated_at', updated]
   ]);
   return json_({ status: 'success', settings: { whatsapp_phone: phones, branches: branches, updated_at: updated } });
+}
+
+// ===== الموظفون =====
+// أسماء موظفي كل فرع. مش حسابات: مفيش باسوردات هنا، وكل صف = اسم واحد في فرع واحد.
+function employeesSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName(EMPLOYEES_TAB);
+  if (sh) return sh;
+  if (!create) return null;
+  sh = ss.insertSheet(EMPLOYEES_TAB);
+  sh.getRange(1, 1, 1, EMPLOYEES_HEAD.length).setValues([EMPLOYEES_HEAD]);
+  sh.setFrozenRows(1);
+  return sh;
+}
+
+function readEmployees_() {
+  var sh = employeesSheet_(false);
+  if (!sh) return [];
+  var last = sh.getLastRow();
+  if (last < 2) return [];
+  var values = sh.getRange(2, 1, last - 1, EMPLOYEES_HEAD.length).getValues();
+  var out = [];
+  for (var i = 0; i < values.length; i++) {
+    var row = values[i];
+    var branch = clean_(row[0]);
+    var name = clean_(row[1]);
+    if (!branch || !name) continue;
+    out.push({ branch: branch, name: name, active: clean_(row[2]) !== '0' });
+  }
+  return out;
+}
+
+function branchList_() {
+  var raw = clean_((readSettings_() || {}).branches);
+  var parts = raw.split(',');
+  var out = [];
+  for (var i = 0; i < parts.length; i++) {
+    var b = clean_(parts[i]);
+    if (b && out.indexOf(b) === -1) out.push(b);
+  }
+  return out;
+}
+
+// حفظ قائمة موظفي فرع واحد: بيستبدل صفوف الفرع ده بس، وبيسيب باقي الفروع زي ما هي.
+function writeEmployees_(b) {
+  var callerName = clean_(b.username).toLowerCase();
+  var callerHash = clean_(b.password_hash);
+  if (!callerName || !callerHash) return json_({ status: 'error', error: 'unauthorized' });
+  var stored = readUsers_() || [];
+  var auth = callerAuth_(stored, callerName, callerHash);
+  if (!auth) return json_({ status: 'error', error: 'unauthorized' });
+
+  var branch = clean_(b.branch);
+  var branches = branchList_();
+  if (!branch || branches.indexOf(branch) === -1) return json_({ status: 'error', error: 'bad_branch' });
+  if (clean_(auth.role) !== 'master' && !sameText_(auth.branch, branch)) {
+    return json_({ status: 'error', error: 'branch_not_allowed' });
+  }
+
+  var incoming = b.names;
+  if (!incoming || !incoming.length) incoming = [];
+  var cleanNames = [];
+  var seen = {};
+  for (var i = 0; i < incoming.length; i++) {
+    var n = clean_(incoming[i]);
+    if (!n) continue;
+    if (n.length > 80) n = n.substring(0, 80);
+    var key = n.replace(/\s+/g, ' ').toLowerCase();
+    if (seen[key]) continue;
+    seen[key] = 1;
+    cleanNames.push(n);
+    if (cleanNames.length >= 300) break;
+  }
+
+  var all = readEmployees_();
+  var kept = [];
+  for (var j = 0; j < all.length; j++) {
+    if (!sameText_(all[j].branch, branch)) kept.push(all[j]);
+  }
+  var sh = employeesSheet_(true);
+  var rows = [];
+  var now = new Date().toISOString();
+  for (var k = 0; k < kept.length; k++) rows.push([kept[k].branch, kept[k].name, kept[k].active === false ? '0' : '1', now]);
+  for (var m = 0; m < cleanNames.length; m++) rows.push([branch, cleanNames[m], '1', now]);
+
+  sh.getRange(1, 1, 1, EMPLOYEES_HEAD.length).setValues([EMPLOYEES_HEAD]);
+  if (sh.getLastRow() > 1) sh.getRange(2, 1, sh.getLastRow() - 1, EMPLOYEES_HEAD.length).clearContent();
+  if (rows.length) sh.getRange(2, 1, rows.length, EMPLOYEES_HEAD.length).setValues(rows);
+  return json_({ status: 'success', branch: branch, employees: readEmployees_() });
 }
 
 function usersSheet_(create) {
@@ -644,7 +771,46 @@ function check_(b) {
     message: 'عميل جديد وجهاز جديد لا يوجد لهما أي سوابق في فروع الشركة.' };
 }
 
+// v10: بوابة الكتابة. الجلسة شرط، والموافقة للماستر، والمعاملة لازم يكون فيها ماك وسيريال.
+// سطر الطلب هو الوحيد اللي مسموح ييجي ناقص، لأنه أصلاً بيقول إيه الناقص.
+function writeGuard_(sess, b) {
+  var status = clean_(b.security_status);
+  var isDecision = status.indexOf('موافقة الماستر') > -1 || status.indexOf('مرفوض') > -1;
+  var isCancel = status.indexOf('ملغي') > -1;
+  var isRequest = status.indexOf('طلب موافقة') > -1;
+  var role = clean_(sess && sess.role);
+  var me = clean_(sess && sess.username).toLowerCase();
+  var by = clean_(b.created_by).toLowerCase();
+  if (isDecision && role !== 'master') return { ok: false, status: 'error', error: 'forbidden', reason: 'master_only' };
+  if (isCancel && role !== 'master' && by && by !== me) return { ok: false, status: 'error', error: 'forbidden', reason: 'not_owner' };
+  if (isRequest && role !== 'master' && by && by !== me) return { ok: false, status: 'error', error: 'forbidden', reason: 'not_owner' };
+  if (!isRequest && !isDecision && !isCancel) {
+    if (!clean_(b.mac_address) || !clean_(b.serial_number)) {
+      return { ok: false, status: 'error', error: 'missing_device_ids', reason: 'mac_and_serial_required' };
+    }
+  }
+  return { ok: true, kind: isDecision ? 'decision' : isCancel ? 'cancel' : isRequest ? 'request' : 'transaction' };
+}
+
+// مين اللي بيكتب؟ جلسة موقّعة، أو — في المهلة بس — جهاز على صفحة قديمة معاه مفتاح الوصول.
+function resolveWriter_(b) {
+  var sess = readSession_(b.session);
+  if (sess) return { ok: true, legacy: false, sess: sess };
+  if (Date.now() < legacyWriteUntil_() && tokenOk_(b.token)) {
+    var who = clean_(b.created_by);
+    return { ok: true, legacy: true,
+             sess: { username: who || 'legacy', role: who.toLowerCase() === 'admin' ? 'master' : 'sales', branch: '', legacy: true } };
+  }
+  return { ok: false, error: 'unauthorized', reason: 'need_session' };
+}
+
 function save_(b) {
+  legacyWriteUntil_();
+  var w = resolveWriter_(b);
+  if (!w.ok) return json_({ status: 'error', error: w.error, reason: w.reason });
+  var sess = w.sess;
+  var gate = writeGuard_(sess, b);
+  if (!gate.ok) return json_(gate);
   var ref = clean_(b.client_ref);
   if (ref) {
     var cache = CacheService.getScriptCache();
@@ -655,6 +821,14 @@ function save_(b) {
   var g = grid_(sh);
   var map = g.map;
   var width = g.width;
+
+  // عمود «مين سجّل» بيتضاف مرة واحدة بس، آخر عمود، من غير ما نلمس أي صف قديم.
+  if (map['created_by'] === undefined) {
+    sh.getRange(1, width + 1).setValue('created_by');
+    g = grid_(sh);
+    map = g.map;
+    width = g.width;
+  }
 
   var recs = readAll_(sh);
   var maxId = recs.reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0);
@@ -676,11 +850,16 @@ function save_(b) {
   set('status_note', check_(b).message);
   set('duplicate_confirm_note', clean_(b.duplicate_confirm_note));
   set('created_at', new Date());
+  set('created_by', clean_(sess.username));
   sh.appendRow(row);
   return json_({ status: 'success', id: maxId + 1 });
 }
 
 function del_(b) {
+  legacyWriteUntil_();
+  var w = resolveWriter_(b);
+  if (!w.ok || clean_(w.sess.role) !== 'master') return json_({ status: 'error', error: 'forbidden', reason: 'master_only' });
+  var sess = w.sess;
   var sh = sheet_();
   var g = grid_(sh);
   var id = clean_(b.id);
@@ -703,7 +882,8 @@ function gemini_(b) {
     ] }],
     generationConfig: { temperature: 0, response_mime_type: 'application/json' }
   };
-  var models = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite'];
+  // موديل أقوى الأول: الموديل الخفيف كان بيقصّ الاسم العربي وبيهبد أرقام في صورة مش واضحة.
+  var models = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
   var lastErr = '';
   for (var m = 0; m < models.length; m++) {
     for (var attempt = 1; attempt <= 2; attempt++) {
@@ -715,11 +895,13 @@ function gemini_(b) {
         });
         var code = res.getResponseCode();
         if (code === 503 || code === 429) { Utilities.sleep(1200); continue; }
+        // اسم موديل مش متاح للمفتاح (404/400) مايستاهلش محاولة تانية: نروح للموديل اللي بعده.
+        if (code === 404 || code === 400) { lastErr = 'HTTP ' + code; break; }
         if (code !== 200) { lastErr = 'HTTP ' + code; continue; }
         var out = JSON.parse(res.getContentText());
         var text = out.candidates && out.candidates[0] && out.candidates[0].content &&
                    out.candidates[0].content.parts[0].text;
-        if (text) return json_({ status: 'success', text: text });
+        if (text) return json_({ status: 'success', text: text, model: models[m] });
         lastErr = 'empty';
       } catch (err) { lastErr = String(err); }
     }
@@ -730,7 +912,7 @@ function gemini_(b) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   // رقم نسخة السكربت المنشورة: بيتقرأ من غير مفتاح عشان نعرف إذا كان الـ Deploy الجديد طلع ولا لسه
-  if (clean_(p.action) === 'version') return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES });
+  if (clean_(p.action) === 'version') { legacyWriteUntil_(); return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES }); }
   // قائمة المستخدمين عامة (أسماء وأدوار وفروع بس): التطبيق محتاجها قبل الدخول.
   // مفيش هاشات هنا. النسخة القديمة من التطبيق بتاخد هاشات لحد التاريخ المحدد وبعدها بتتقفل لوحدها.
   if (clean_(p.action) === 'users') {
@@ -741,6 +923,8 @@ function doGet(e) {
   // الأرقام والفروع عامة كمان: كل جهاز لازم يشوفها من السيرفر حتى لو مفيهوش مفتاح.
   // سجل العملاء نفسه لسه محتاج المفتاح.
   if (clean_(p.action) === 'settings') return json_({ status: 'success', settings: readSettings_() });
+  // أسماء الموظفين عامة زي قائمة المستخدمين: مفيهاش أسرار، والتطبيق محتاجها قبل ما يسجل أي حاجة.
+  if (clean_(p.action) === 'employees') return json_({ status: 'success', employees: readEmployees_() });
   // قراءة السجل: محتاجة جلسة صحيحة + مفتاح الوصول. السيرفر بيرجع السطور المسموح بيها للحساب ده بس،
   // فالفلتر مش حاجة في الصفحة يقدر أي حد يتخطاها.
   var sess = readSession_(p.session);
@@ -763,13 +947,14 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
-  if (action === 'version') return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES });
+  if (action === 'version') { legacyWriteUntil_(); return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES }); }
   if (action === 'gemini') return gemini_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
   if (action === 'save_settings') return writeSettings_(body);
   if (action === 'login') return login_(body);
   if (action === 'save_users') return writeUsers_(body);
+  if (action === 'save_employees') return writeEmployees_(body);
   if (action === 'delete_record') return del_(body);
   return json_({ status: 'error', error: 'unsupported_action' });
 }

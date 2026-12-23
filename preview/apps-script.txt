@@ -213,8 +213,8 @@ function visibleRows_(recs, user) {
   });
 }
 
-var BACKEND_VERSION = 10;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees'];
+var BACKEND_VERSION = 11;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -882,7 +882,8 @@ function gemini_(b) {
     ] }],
     generationConfig: { temperature: 0, response_mime_type: 'application/json' }
   };
-  var models = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite'];
+  // موديل أقوى الأول: الموديل الخفيف كان بيقصّ الاسم العربي وبيهبد أرقام في صورة مش واضحة.
+  var models = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
   var lastErr = '';
   for (var m = 0; m < models.length; m++) {
     for (var attempt = 1; attempt <= 2; attempt++) {
@@ -894,11 +895,13 @@ function gemini_(b) {
         });
         var code = res.getResponseCode();
         if (code === 503 || code === 429) { Utilities.sleep(1200); continue; }
+        // اسم موديل مش متاح للمفتاح (404/400) مايستاهلش محاولة تانية: نروح للموديل اللي بعده.
+        if (code === 404 || code === 400) { lastErr = 'HTTP ' + code; break; }
         if (code !== 200) { lastErr = 'HTTP ' + code; continue; }
         var out = JSON.parse(res.getContentText());
         var text = out.candidates && out.candidates[0] && out.candidates[0].content &&
                    out.candidates[0].content.parts[0].text;
-        if (text) return json_({ status: 'success', text: text });
+        if (text) return json_({ status: 'success', text: text, model: models[m] });
         lastErr = 'empty';
       } catch (err) { lastErr = String(err); }
     }
