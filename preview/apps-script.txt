@@ -14,9 +14,9 @@
  * request. A transaction with an empty MAC or an empty serial is refused, unless the row is a
  * request row (طلب موافقة / موافقة / رفض / ملغي). `delete_record` is master-only. `created_by` is
  * written from the session, never from the request body.
- * صفحة قديمة على جهاز لسه ما حدّثش (طلب مفيهوش جلسة): مقبولة بالمفتاح ACCESS_TOKEN لحد
- * LEGACY_WRITE_UNTIL بس، عشان ما يحصلش إن جهاز في فرع يرفض الحفظ فجأة بعد النشر. بعد التاريخ
- * ده كل كتابة لازم جلسة. Nothing else changed.
+ * صفحة قديمة على جهاز لسه ما حدّثش (طلب مفيهوش جلسة): مقبولة بالمفتاح ACCESS_TOKEN لمدة
+ * 12 ساعة من أول تشغيل بعد النشر بس، عشان ما يحصلش إن جهاز في فرع يرفض الحفظ فجأة في نفس
+ * اللحظة. بعد الـ 12 ساعة كل كتابة لازم جلسة. Nothing else changed.
  *
  * v9 — the employees tab.
  * New tab «الموظفين»: one row per employee, branch + name. `action=employees` (GET) returns the
@@ -126,9 +126,19 @@ function login_(b) {
 // التوكن موقّع بمفتاح السكربت، فمفيش حد يقدر يزوّر جلسة باسم حد تاني. الجلسة بتفضل 30 يوم.
 var SESSION_TTL_MS = 30 * 24 * 3600 * 1000;
 
-// صفحة قديمة (من قبل v10) مش بتبعت جلسة، فبنقبل كتابتها بمفتاح الوصول لحد التاريخ ده بس.
-// بعد كده كل كتابة لازم يكون معاها جلسة، وأي صفحة قديمة لازم تتحدّث الأول.
-var LEGACY_WRITE_UNTIL = Date.parse('2026-12-30T00:00:00Z');
+// صفحة قديمة (من قبل v10) مش بتبعت جلسة، فبنقبل كتابتها بمفتاح الوصول لمدة 12 ساعة بس
+// من أول تشغيل بعد النشر. المهلة بتتثبت في Script Property عند أول استخدام، فمش بتتجدد
+// مع كل طلب. بعد كده كل كتابة لازم يكون معاها جلسة.
+var LEGACY_WINDOW_MS = 12 * 3600 * 1000;
+
+function legacyWriteUntil_() {
+  var p = props_();
+  var saved = Number(p.getProperty('LEGACY_WRITE_UNTIL')) || 0;
+  if (saved) return saved;
+  var until = Date.now() + LEGACY_WINDOW_MS;
+  try { p.setProperty('LEGACY_WRITE_UNTIL', String(until)); } catch (e) { }
+  return until;
+}
 
 function sessionSecret_() {
   var p = props_();
@@ -786,7 +796,7 @@ function writeGuard_(sess, b) {
 function resolveWriter_(b) {
   var sess = readSession_(b.session);
   if (sess) return { ok: true, legacy: false, sess: sess };
-  if (Date.now() < LEGACY_WRITE_UNTIL && tokenOk_(b.token)) {
+  if (Date.now() < legacyWriteUntil_() && tokenOk_(b.token)) {
     var who = clean_(b.created_by);
     return { ok: true, legacy: true,
              sess: { username: who || 'legacy', role: who.toLowerCase() === 'admin' ? 'master' : 'sales', branch: '', legacy: true } };
@@ -795,6 +805,7 @@ function resolveWriter_(b) {
 }
 
 function save_(b) {
+  legacyWriteUntil_();
   var w = resolveWriter_(b);
   if (!w.ok) return json_({ status: 'error', error: w.error, reason: w.reason });
   var sess = w.sess;
@@ -845,6 +856,7 @@ function save_(b) {
 }
 
 function del_(b) {
+  legacyWriteUntil_();
   var w = resolveWriter_(b);
   if (!w.ok || clean_(w.sess.role) !== 'master') return json_({ status: 'error', error: 'forbidden', reason: 'master_only' });
   var sess = w.sess;
@@ -897,7 +909,7 @@ function gemini_(b) {
 function doGet(e) {
   var p = (e && e.parameter) || {};
   // رقم نسخة السكربت المنشورة: بيتقرأ من غير مفتاح عشان نعرف إذا كان الـ Deploy الجديد طلع ولا لسه
-  if (clean_(p.action) === 'version') return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES });
+  if (clean_(p.action) === 'version') { legacyWriteUntil_(); return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES }); }
   // قائمة المستخدمين عامة (أسماء وأدوار وفروع بس): التطبيق محتاجها قبل الدخول.
   // مفيش هاشات هنا. النسخة القديمة من التطبيق بتاخد هاشات لحد التاريخ المحدد وبعدها بتتقفل لوحدها.
   if (clean_(p.action) === 'users') {
@@ -932,7 +944,7 @@ function doPost(e) {
   var body = {};
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
-  if (action === 'version') return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES });
+  if (action === 'version') { legacyWriteUntil_(); return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES }); }
   if (action === 'gemini') return gemini_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
