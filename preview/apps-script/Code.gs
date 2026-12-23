@@ -213,8 +213,8 @@ function visibleRows_(recs, user) {
   });
 }
 
-var BACKEND_VERSION = 11;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model'];
+var BACKEND_VERSION = 12;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model', 'modeltest'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -882,8 +882,10 @@ function gemini_(b) {
     ] }],
     generationConfig: { temperature: 0, response_mime_type: 'application/json' }
   };
-  // موديل أقوى الأول: الموديل الخفيف كان بيقصّ الاسم العربي وبيهبد أرقام في صورة مش واضحة.
-  var models = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite'];
+  // رجعنا لموديلات lite المعروفة: أسماء الموديلات الأقوى كانت بتعلّق الاستدعاء (أكتر من ١١٥ ثانية
+  // على صورة 1×1) بدل ما ترجع خطأ، فالفحص كان بيقف. بنجرّب الأسماء الجديدة من action=modeltest
+  // الأول، وبعد ما نعرف اسم بيرد بسرعة نغيّر القائمة هنا.
+  var models = ['gemini-flash-lite-latest', 'gemini-3.5-flash-lite'];
   var lastErr = '';
   for (var m = 0; m < models.length; m++) {
     for (var attempt = 1; attempt <= 2; attempt++) {
@@ -907,6 +909,28 @@ function gemini_(b) {
     }
   }
   return json_({ status: 'error', error: 'gemini_failed', message: lastErr });
+}
+
+// اختبار اسم موديل واحد من غير صورة ومن غير محاولات متكررة: بيرجّع كود الرد والزمن بالمللي ثانية،
+// عشان نعرف الاسم بيرد فعلاً على المفتاح ده ولا بيعلّق، قبل ما نحطه في مسار الفحص الحقيقي.
+function modeltest_(b) {
+  var key = props_().getProperty('GEMINI_API_KEY');
+  if (!key) return json_({ status: 'error', error: 'gemini_not_configured' });
+  var name = clean_(b.model);
+  if (!name) return json_({ status: 'error', error: 'no_model' });
+  var payload = { contents: [{ parts: [{ text: 'اكتب كلمة ok' }] }], generationConfig: { temperature: 0, maxOutputTokens: 8 } };
+  var t0 = Date.now();
+  try {
+    var res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + name +
+      ':generateContent?key=' + encodeURIComponent(key), {
+      method: 'post', contentType: 'application/json',
+      payload: JSON.stringify(payload), muteHttpExceptions: true
+    });
+    return json_({ status: 'success', model: name, code: res.getResponseCode(), ms: Date.now() - t0,
+                   body: String(res.getContentText()).slice(0, 300) });
+  } catch (err) {
+    return json_({ status: 'error', model: name, ms: Date.now() - t0, message: String(err) });
+  }
 }
 
 function doGet(e) {
@@ -949,6 +973,7 @@ function doPost(e) {
   var action = clean_(body.action);
   if (action === 'version') { legacyWriteUntil_(); return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES }); }
   if (action === 'gemini') return gemini_(body);
+  if (action === 'modeltest') return modeltest_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
   if (action === 'save') return save_(body);
   if (action === 'save_settings') return writeSettings_(body);
