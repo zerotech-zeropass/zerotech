@@ -135,6 +135,7 @@
                 <h1 class="text-xl md:text-2xl font-black tracking-tight text-white flex items-center gap-2">
                     <span class="bg-gradient-to-r from-indigo-400 via-purple-300 to-pink-400 bg-clip-text text-transparent">ZeroPass</span>
                     <span id="roleBadgeHeader" class="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">سيلز</span>
+                    <button type="button" id="pendingBadge" onclick="goToPendingRequest()" class="hidden text-xs px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/50 font-bold">طلب موافقة</button>
                 </h1>
                 <p class="text-xs text-slate-400">منظومة زيروتك الذكية لربط الفروع والتحقق الأمني وفك كلمات المرور</p>
             </div>
@@ -184,6 +185,13 @@
     <div id="netBanner" class="hidden max-w-7xl mx-auto mb-4 p-3 rounded-2xl border border-slate-600/60 bg-slate-900/70 flex items-center gap-3">
         <span class="text-lg">📴</span>
         <p class="text-xs text-slate-200">لا يوجد اتصال بالإنترنت. يمكنك تسجيل المعاملة، وستُحفظ على هذا الجهاز وتُرسل تلقائياً عند عودة الاتصال.</p>
+    </div>
+    <div id="pendingAlert" class="hidden max-w-7xl mx-auto mb-4 p-3 rounded-2xl border border-amber-500/60 bg-amber-500/10 flex items-center justify-between gap-3 cursor-pointer" onclick="goToPendingRequest()">
+        <div class="flex items-center gap-3">
+            <span class="text-lg">🔔</span>
+            <p class="text-xs text-amber-100 font-bold" data-role="text">طلب موافقة جديد مستني قرارك</p>
+        </div>
+        <span class="text-[11px] font-bold text-amber-300">افتح الطلب ›</span>
     </div>
     <div id="outboxBanner" class="hidden max-w-7xl mx-auto mb-4 p-3 rounded-2xl border border-amber-500/40 bg-amber-950/30 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3">
@@ -1568,20 +1576,63 @@
         // ==========================================
         // AUTHENTICATION & SESSION MANAGEMENT
         // ==========================================
-        function checkSession() {
-            const session = localStorage.getItem('active_session_user');
-            if (session) {
-                const user = JSON.parse(session);
-                // Refresh from users DB to get latest state
+        // الدخول بيفضل شغال بعد الـ Refresh: السيرفر هو اللي بيقول مين انت من التوكن الموقّع،
+        // مش اللي متخزن على الجهاز (ده مجرد نسخة احتياطية للاوفلاين).
+        async function checkSession() {
+            let stored = null;
+            try { stored = JSON.parse(localStorage.getItem('active_session_user') || 'null'); } catch (e) { stored = null; }
+
+            if (webhookUrl() && sessionToken()) {
+                try {
+                    const res = await sheetPost({ action: 'session' });
+                    if (res && res.status === 'success' && res.user) {
+                        const users = getUsers();
+                        let user = users.find(u => String(u.username).toLowerCase() === String(res.user.username).toLowerCase());
+                        if (!user) { user = { id: users.length + 1, username: res.user.username }; users.push(user); }
+                        user.role = res.user.role;
+                        user.name = res.user.name;
+                        user.branch = res.user.branch;
+                        user.mustChangePassword = !!res.user.mustChangePassword;
+                        saveUsers(users);
+                        currentUser = user;
+                        localStorage.setItem('active_session_user', JSON.stringify(currentUser));
+                        document.getElementById('loginScreen').classList.add('hidden');
+                        onUserAuthenticated();
+                        return;
+                    }
+                    // توكن مرفوض أو منتهي أو باسورد اتغير: الجلسة خلصت فعلاً.
+                    if (res && res.error === 'unauthorized') {
+                        clearSessionToken();
+                        localStorage.removeItem('active_session_user');
+                        showLoginScreen();
+                        return;
+                    }
+                    // سيرفر قديم لسه مابيعرفش action=session: نكمل باللي على الجهاز.
+                } catch (e) { /* السيرفر مش متاح دلوقتي: نكمل باللي على الجهاز */ }
+            }
+
+            if (stored && stored.username) {
                 const users = getUsers();
-                const freshUser = users.find(u => u.username === user.username);
+                const freshUser = users.find(u => String(u.username).toLowerCase() === String(stored.username).toLowerCase());
                 if (freshUser) {
                     currentUser = freshUser;
+                    document.getElementById('loginScreen').classList.add('hidden');
                     onUserAuthenticated();
                     return;
                 }
             }
             showLoginScreen();
+        }
+
+        // توكن جديد بعد تغيير الباسورد: التوكن القديم بقى باطل لأن بصمة الباسورد اتغيرت.
+        async function refreshSessionToken() {
+            try {
+                const hash = sessionStorage.getItem('session_cred') || '';
+                if (!webhookUrl() || !currentUser || !hash) return false;
+                const res = await sheetPost({ action: 'login', username: currentUser.username, password_hash: hash });
+                if (res && res.status === 'success' && res.session) { setSessionToken(res.session); return true; }
+            } catch (e) { /* مش مشكلة: هيتطلب دخول تاني في أسوأ الأحوال */ }
+            return false;
         }
 
         function showLoginScreen() {
@@ -1711,6 +1762,8 @@
                 return;
             }
             try { sessionStorage.setItem('session_cred', newHash); } catch (e) {}
+            // الباسورد اتغير، فالتوكن القديم بقى باطل على السيرفر: ناخد واحد جديد بالباسورد الجديد.
+            await refreshSessionToken();
 
             document.getElementById('changePasswordModal').classList.add('hidden');
             Swal.fire({ icon: 'success', title: 'تم تعيين كلمة المرور بنجاح!', timer: 1500, showConfirmButton: false });
@@ -5127,6 +5180,94 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
         function onRecordsUpdated() {
             renderApprovalsQueue();
             renderRepRequestPanel();
+            refreshPendingNotice();
+        }
+
+        // ===== تنبيه طلبات الموافقة داخل البرنامج =====
+        // الماستر (ومدير الفرع) بس هما اللي بيقدرون يوافقوا، فمحدش غيرهم بيشوف العدّاد.
+        // نفس اللي لوحة الطلبات بتعدّه بالظبط: طلبات حقيقية لسه من غير قرار، والماستر بس
+        // هو اللي يقدر يوافق، فأي حساب تاني مش بيشوف عدّاد ولا تنبيه.
+        function pendingRequestsForMe() {
+            if (!currentUser || String(currentUser.role) !== 'master') return [];
+            try {
+                const out = [];
+                buildRequestIndex(globalRecords || []).forEach(function (e) {
+                    if (e.request && !e.decision) out.push(e.request);
+                });
+                return out;
+            } catch (e) { return []; }
+        }
+
+        function pendingKeyOf(r) {
+            return String(r.id || '') + '|' + String(r.mac_address || '').toUpperCase() + '|' + String(r.created_at || r.device_time || '');
+        }
+
+        function seenPendingKeys() {
+            try { return JSON.parse(localStorage.getItem('seen_pending_v1') || '[]') || []; } catch (e) { return []; }
+        }
+
+        function markPendingSeen(keys) {
+            try {
+                const set = new Set(seenPendingKeys());
+                keys.forEach(function (k) { set.add(k); });
+                // آخر ٣٠٠ بس: القائمة مش المفروض تكبر للأبد.
+                localStorage.setItem('seen_pending_v1', JSON.stringify(Array.from(set).slice(-300)));
+            } catch (e) { }
+        }
+
+        // بينادي بعد كل تحديث للسجل: بيظبط عدّاد الهيدر، وبيطلع تنبيه مرة واحدة بس لكل طلب جديد.
+        function refreshPendingNotice() {
+            const list = pendingRequestsForMe();
+            const badge = document.getElementById('pendingBadge');
+            if (badge) {
+                if (list.length) {
+                    badge.textContent = list.length === 1 ? 'طلب موافقة واحد' : (list.length + ' طلبات موافقة');
+                    badge.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                }
+            }
+            const bar = document.getElementById('pendingAlert');
+            if (!bar) return;
+            const seen = new Set(seenPendingKeys());
+            const fresh = list.filter(function (r) { return !seen.has(pendingKeyOf(r)); });
+            if (!fresh.length) { bar.classList.add('hidden'); return; }
+            const first = fresh[0];
+            bar.dataset.id = String(first.id || '');
+            bar.dataset.mac = String(first.mac_address || '');
+            const txt = bar.querySelector('[data-role="text"]');
+            if (txt) {
+                txt.textContent = fresh.length === 1
+                    ? 'طلب موافقة جديد مستني قرارك'
+                    : (fresh.length + ' طلبات موافقة جديدة مستنية قرارك');
+            }
+            bar.classList.remove('hidden');
+            // اتعلّم إنه اتشاف دلوقتي: الـ Refresh مش هيعيد نفس التنبيه، والعدّاد فوق بيفضل صح.
+            markPendingSeen(fresh.map(pendingKeyOf));
+        }
+
+        // الضغط على التنبيه بيوديه للطلب نفسه: لو السطر ظاهر كارت في السجل بنفتحه،
+        // ولو مش ظاهر هناك بنروح للوحة الطلبات اللي فيها زرار الموافقة والرفض.
+        function goToPendingRequest() {
+            const bar = document.getElementById('pendingAlert');
+            const id = bar ? String(bar.dataset.id || '') : '';
+            if (bar) bar.classList.add('hidden');
+            const box = document.getElementById('recordsCards');
+            const card = (id && box) ? box.querySelector('[data-id="' + id.replace(/"/g, '') + '"]') : null;
+            if (card) {
+                const btn = card.querySelector('button');
+                if (btn) btn.click();
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            const panel = document.getElementById('approvalsCard');
+            const target = (panel && !panel.classList.contains('hidden')) ? panel : box;
+            if (!target) return;
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (panel && target === panel) {
+                panel.style.boxShadow = '0 0 0 3px rgba(245,158,11,0.55)';
+                setTimeout(function () { panel.style.boxShadow = ''; }, 2200);
+            }
         }
 
         // Reflect a decision immediately; the sheet read can lag a few seconds behind the write.
