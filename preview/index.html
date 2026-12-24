@@ -5185,11 +5185,17 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
 
         // ===== تنبيه طلبات الموافقة داخل البرنامج =====
         // الماستر (ومدير الفرع) بس هما اللي بيقدرون يوافقوا، فمحدش غيرهم بيشوف العدّاد.
+        // نفس اللي لوحة الطلبات بتعدّه بالظبط: طلبات حقيقية لسه من غير قرار، والماستر بس
+        // هو اللي يقدر يوافق، فأي حساب تاني مش بيشوف عدّاد ولا تنبيه.
         function pendingRequestsForMe() {
-            if (!currentUser) return [];
-            const role = String(currentUser.role || 'sales');
-            if (role !== 'master' && role !== 'manager') return [];
-            return (globalRecords || []).filter(function (r) { return isRequestStatusRow(r); });
+            if (!currentUser || String(currentUser.role) !== 'master') return [];
+            try {
+                const out = [];
+                buildRequestIndex(globalRecords || []).forEach(function (e) {
+                    if (e.request && !e.decision) out.push(e.request);
+                });
+                return out;
+            } catch (e) { return []; }
         }
 
         function pendingKeyOf(r) {
