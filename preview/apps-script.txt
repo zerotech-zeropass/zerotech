@@ -163,8 +163,15 @@ function hmacHex_(s) {
   return out;
 }
 
+// بصمة من هاش باسورد الحساب: بتتحط جوه التوكن، فأي تغيير في الباسورد بيلغي كل الجلسات القديمة
+// للحساب ده على كل الأجهزة، من غير ما نخزن أي حاجة زيادة.
+function sessionFp_(user) {
+  var h = clean_(user && user.password_hash);
+  return h ? hmacHex_('fp|' + h).slice(0, 16) : '';
+}
+
 function issueSession_(user) {
-  var payload = { u: clean_(user.username), e: Date.now() + SESSION_TTL_MS };
+  var payload = { u: clean_(user.username), e: Date.now() + SESSION_TTL_MS, f: sessionFp_(user) };
   var body = b64enc_(JSON.stringify(payload));
   return body + '.' + hmacHex_(body);
 }
@@ -181,9 +188,14 @@ function readSession_(token) {
   if (!payload || !payload.u || !payload.e || Number(payload.e) < Date.now()) return null;
   var stored = readUsers_() || [];
   for (var i = 0; i < stored.length; i++) {
-    if (clean_(stored[i].username).toLowerCase() === clean_(payload.u).toLowerCase()) return stored[i];
+    if (clean_(stored[i].username).toLowerCase() === clean_(payload.u).toLowerCase()) {
+      // الباسورد اتغير بعد ما الجلسة دي اتاخدت؟ الجلسة باطلة.
+      if (clean_(payload.f) !== sessionFp_(stored[i])) return null;
+      return stored[i];
+    }
   }
   if (!stored.length && clean_(payload.u).toLowerCase() === 'admin') {
+    if (clean_(payload.f) !== '') return null;
     return { username: 'admin', role: 'master', name: 'المدير العام (Master)', branch: 'جميع الفروع' };
   }
   return null;
@@ -213,8 +225,8 @@ function visibleRows_(recs, user) {
   });
 }
 
-var BACKEND_VERSION = 15;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model', 'modeltest', 'telegram_notify'];
+var BACKEND_VERSION = 16;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model', 'modeltest', 'telegram_notify', 'session_restore', 'request_alert'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -830,12 +842,13 @@ function telegramText_(row, head, map) {
 }
 
 // إرسال التنبيه: محاولة واحدة، وكل خطأ بيتاكل، عشان الحفظ مايقفش أبداً بسبب تليجرام.
-function telegramNotify_(text) {
+function telegramNotify_(text, admin) {
   try {
     if (!text) return;
     var p = props_();
     var token = p.getProperty('TELEGRAM_TOKEN');
-    var chat = p.getProperty('TELEGRAM_CHAT_ID');
+    var chat = admin ? (p.getProperty('TELEGRAM_ADMIN_CHAT_ID') || p.getProperty('TELEGRAM_CHAT_ID'))
+                     : p.getProperty('TELEGRAM_CHAT_ID');
     if (!token || !chat) return;                       // مش مظبوط؟ الحفظ بيكمل عادي وخلاص
     UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
       method: 'post',
@@ -844,6 +857,24 @@ function telegramNotify_(text) {
       muteHttpExceptions: true
     });
   } catch (err) { /* صامت بالكامل */ }
+}
+
+// تنبيه مختلف تماماً لطلب الموافقة: أول سطر بيقول إن فيه حاجة مستنية موافقة،
+// وبعده اللي الماستر محتاجه عشان يقرر من على الموبايل.
+function telegramRequestText_(b, sess) {
+  var lines = ['طلب موافقة جديد — محتاج موافقتك'];
+  function add(label, v) {
+    var t = clean_(v).replace(/\s+/g, ' ').trim();
+    if (t) lines.push(label + ': ' + t);
+  }
+  add('العميل', b.customer_name);
+  add('السيريال', b.serial_number);
+  add('الماك', clean_(b.mac_address).toUpperCase());
+  add('الفرع', b.branch_name);
+  add('الحساب', sess && sess.username);
+  add('الموظف', b.employee_name);
+  lines.push('الوقت: ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd/MM/yyyy hh:mm a'));
+  return lines.join('\n');
 }
 
 // تشغيل يدوي من المحرر مرة واحدة، بعد ما يتبعت أي رسالة في الجروب:
@@ -916,7 +947,9 @@ function save_(b) {
   set('created_by', clean_(sess.username));
   sh.appendRow(row);
   // التنبيه بعد ما السطر اتكتب فعلاً، وللمعاملات الكاملة بس: مش للطلبات ولا للموافقات ولا للإلغاء ولا للحذف.
+  // رسالة واحدة بس لكل حدث: معاملة كاملة = رسالة السجل، طلب موافقة = تنبيه الماستر.
   if (gate.kind === 'transaction') telegramNotify_(telegramText_(row, g.head, map));
+  else if (gate.kind === 'request') telegramNotify_(telegramRequestText_(b, sess), true);
   return json_({ status: 'success', id: maxId + 1 });
 }
 
@@ -1037,6 +1070,12 @@ function doPost(e) {
   try { body = JSON.parse(e.postData.contents); } catch (err) { return json_({ status: 'error', error: 'bad_json' }); }
   var action = clean_(body.action);
   if (action === 'version') { legacyWriteUntil_(); return json_({ status: 'success', version: BACKEND_VERSION, features: BACKEND_FEATURES }); }
+  // استرجاع الجلسة بعد Refresh: التوكن الموقّع هو اللي بيقول مين انت، مش اللي متخزن على الجهاز.
+  if (action === 'session') {
+    var ss = readSession_(body.session);
+    if (!ss) return json_({ status: 'error', error: 'unauthorized', reason: 'need_session' });
+    return json_({ status: 'success', user: publicUser_(ss), version: BACKEND_VERSION });
+  }
   if (action === 'gemini') return gemini_(body);
   if (action === 'modeltest') return modeltest_(body);
   if (action === 'check') return json_({ status: 'success', check: check_(body) });
