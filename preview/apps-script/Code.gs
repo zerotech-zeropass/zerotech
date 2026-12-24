@@ -213,8 +213,8 @@ function visibleRows_(recs, user) {
   });
 }
 
-var BACKEND_VERSION = 12;
-var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model', 'modeltest'];
+var BACKEND_VERSION = 13;
+var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model', 'modeltest', 'telegram_notify'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
 
@@ -804,6 +804,50 @@ function resolveWriter_(b) {
   return { ok: false, error: 'unauthorized', reason: 'need_session' };
 }
 
+// تنبيه تليجرام بعد حفظ معاملة كاملة: محاولة واحدة، ومن غير ما يوقف الحفظ أو يظهر أي خطأ للمستخدم.
+// التوكن ورقم الجروب في Script Properties بس (TELEGRAM_TOKEN / TELEGRAM_CHAT_ID)، ومابيطلعوش في أي رد.
+function telegramNotify_(b, sess) {
+  try {
+    var p = props_();
+    var token = p.getProperty('TELEGRAM_TOKEN');
+    var chat = p.getProperty('TELEGRAM_CHAT_ID');
+    if (!token || !chat) return;                       // مش مظبوط؟ الحفظ بيكمل عادي وخلاص
+    var text = 'معاملة جديدة\n' +
+      'العميل: ' + (clean_(b.customer_name) || '-') + '\n' +
+      'الجهاز: ' + (clean_(b.device_model) || '-') + ' — سيريال ' + (clean_(b.serial_number) || '-') + '\n' +
+      'الفرع: ' + (clean_(b.branch_name) || '-') + '\n' +
+      'التسجيل: ' + Utilities.formatDate(new Date(), 'Africa/Cairo', 'dd/MM/yyyy hh:mm a') + '\n' +
+      'بواسطة: ' + (clean_(sess && sess.username) || '-');
+    UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/sendMessage', {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({ chat_id: chat, text: text, disable_web_page_preview: true }),
+      muteHttpExceptions: true
+    });
+  } catch (err) { /* صامت بالكامل */ }
+}
+
+// تشغيل يدوي من المحرر مرة واحدة، بعد ما يتبعت أي رسالة في الجروب:
+// بيقرأ آخر التحديثات ويطبع chat_id لكل جروب لقاه في اللوج، عشان يتحط في TELEGRAM_CHAT_ID.
+function telegramFindChatId() {
+  var token = props_().getProperty('TELEGRAM_TOKEN');
+  if (!token) { Logger.log('مفيش TELEGRAM_TOKEN في Script Properties — حط التوكن الأول.'); return; }
+  var res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/getUpdates?limit=50', { muteHttpExceptions: true });
+  var body = res.getContentText();
+  if (res.getResponseCode() !== 200) { Logger.log('التوكن مرفوض أو فيه مشكلة: ' + body); return; }
+  var out = {};
+  try { out = JSON.parse(body); } catch (e) { Logger.log('رد غير مفهوم: ' + body); return; }
+  var seen = {}, found = 0;
+  (out.result || []).forEach(function (u) {
+    var c = (u.message && u.message.chat) || (u.my_chat_member && u.my_chat_member.chat) || null;
+    if (!c || seen[String(c.id)]) return;
+    seen[String(c.id)] = 1; found++;
+    Logger.log('chat_id = ' + c.id + '   type = ' + c.type + '   title = ' + (c.title || c.first_name || c.username || ''));
+  });
+  if (!found) Logger.log('مفيش رسائل جديدة — ابعت رسالة في الجروب الأول وشغّل الدالة تاني.');
+  else Logger.log('حط الرقم اللي فوق في Script Properties باسم TELEGRAM_CHAT_ID (رقم الجروب بيبدأ بشرطة -).');
+}
+
 function save_(b) {
   legacyWriteUntil_();
   var w = resolveWriter_(b);
@@ -852,6 +896,8 @@ function save_(b) {
   set('created_at', new Date());
   set('created_by', clean_(sess.username));
   sh.appendRow(row);
+  // التنبيه بعد ما السطر اتكتب فعلاً، وللمعاملات الكاملة بس: مش للطلبات ولا للموافقات ولا للإلغاء ولا للحذف.
+  if (gate.kind === 'transaction') telegramNotify_(b, sess);
   return json_({ status: 'success', id: maxId + 1 });
 }
 
