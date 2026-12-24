@@ -213,7 +213,7 @@ function visibleRows_(recs, user) {
   });
 }
 
-var BACKEND_VERSION = 14;
+var BACKEND_VERSION = 15;
 var BACKEND_FEATURES = ['gemini', 'token_read', 'serial_number', 'client_ref', 'header_mapping', 'shared_settings', 'session_writes', 'server_users', 'manager_writes', 'self_password', 'server_login', 'session_read', 'scoped_read', 'serial_duplicate', 'employees', 'gemini_strong_model', 'modeltest', 'telegram_notify'];
 // هاش كلمة مرور admin الافتراضية (admin123) — تُستخدم مرة واحدة فقط لإنشاء التبويب أول مرة.
 var DEFAULT_MASTER_HASH = '240be518fabd2724ddb6f04eeb1da5967448d7e831c08c8fa822809f74c720a9';
@@ -808,7 +808,7 @@ function resolveWriter_(b) {
 // يظهر في الرسالة لوحده من غير ما نلمس الكود تاني. الأعمدة الفنية بس هي اللي بتتخطى.
 var TELEGRAM_SKIP_COLS = ['id', 'created_by'];   // رقم الصف الداخلي، واسم المستخدم (بيتكتب في «بواسطة» تحت)
 
-function telegramText_(row, head, map, sess) {
+function telegramText_(row, head, map) {
   var keyByCol = {};
   for (var k in map) { if (Object.prototype.hasOwnProperty.call(map, k)) keyByCol[map[k]] = k; }
   var lines = ['معاملة جديدة'];
@@ -823,8 +823,6 @@ function telegramText_(row, head, map, sess) {
     var label = String((head && head[c]) || key || ('عمود ' + (c + 1))).replace(/\s+/g, ' ').trim();
     lines.push(label + ': ' + val);
   }
-  var by = clean_(sess && sess.username);
-  if (by) lines.push('بواسطة: ' + by);
   var text = lines.join('\n');
   // تليجرام بيرفض أي رسالة أطول من ٤٠٩٦ حرف، فبنقصّ عند آخر سطر كامل قبل ٣٥٠٠.
   if (text.length > 3500) text = text.slice(0, text.lastIndexOf('\n', 3500)) + '\n…';
@@ -918,7 +916,7 @@ function save_(b) {
   set('created_by', clean_(sess.username));
   sh.appendRow(row);
   // التنبيه بعد ما السطر اتكتب فعلاً، وللمعاملات الكاملة بس: مش للطلبات ولا للموافقات ولا للإلغاء ولا للحذف.
-  if (gate.kind === 'transaction') telegramNotify_(telegramText_(row, g.head, map, sess));
+  if (gate.kind === 'transaction') telegramNotify_(telegramText_(row, g.head, map));
   return json_({ status: 'success', id: maxId + 1 });
 }
 
