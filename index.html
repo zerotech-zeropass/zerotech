@@ -444,16 +444,16 @@
                     </h3>
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">اسم العميل بالكامل <span id="custNameReq" class="text-[10px] text-amber-300">(اختياري في حالة بدون إثبات)</span></label>
-                        <input id="inputCustomerName" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-bold text-white" placeholder="اسم العميل">
+                        <input id="inputCustomerName" type="text" autocomplete="nope" autocapitalize="words" spellcheck="false" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-bold text-white" placeholder="اسم العميل">
                         <p id="nameShortHint" style="display:none" class="mt-1.5 text-[11px] font-bold text-amber-300">راجع الاسم، يمكن ناقص</p>
                     </div>
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">الرقم القومي (14 رقم)</label>
-                        <input id="inputNationalId" type="text" maxlength="14" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono font-bold text-indigo-300" placeholder="29810251304956">
+                        <input id="inputNationalId" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="nope" autocorrect="off" autocapitalize="off" spellcheck="false" maxlength="14" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono font-bold text-indigo-300" placeholder="29810251304956">
                     </div>
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">العنوان والمحافظة</label>
-                        <input id="inputAddress" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs text-slate-300" placeholder="العنوان">
+                        <input id="inputAddress" type="text" autocomplete="nope" spellcheck="false" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs text-slate-300" placeholder="العنوان">
                     </div>
                 </div>
 
@@ -464,29 +464,29 @@
                     </h3>
                     <div>
                         <label class="block text-xs text-slate-400 mb-1">عنوان الماك (MAC Address)</label>
-                        <input id="inputMacAddress" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono font-bold text-violet-300 uppercase" placeholder="585B690E25CA">
+                        <input id="inputMacAddress" type="text" autocomplete="nope" autocapitalize="characters" autocorrect="off" spellcheck="false" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-sm font-mono font-bold text-violet-300 uppercase" placeholder="585B690E25CA">
                         <p id="macReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                     </div>
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">موديل الجهاز (Model)</label>
-                            <input id="inputDeviceModel" type="text" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-semibold text-white" placeholder="ZTDX-EG8CH">
+                            <input id="inputDeviceModel" type="text" autocomplete="nope" autocapitalize="characters" autocorrect="off" spellcheck="false" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-semibold text-white" placeholder="ZTDX-EG8CH">
                             <p id="modelSourceNote" style="display:none" class="mt-1 text-[10px] font-bold text-emerald-300"></p>
                             <p id="modelReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                         </div>
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">سيريال الجهاز (S/N)</label>
-                            <input id="inputSerialNumber" type="text" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono font-bold text-emerald-400 uppercase" placeholder="ZTDX-EG8CH-400-7996">
+                            <input id="inputSerialNumber" type="text" autocomplete="nope" autocapitalize="characters" autocorrect="off" spellcheck="false" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono font-bold text-emerald-400 uppercase" placeholder="ZTDX-EG8CH-400-7996">
                             <p id="serialReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                         </div>
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">تاريخ ووقت الشاشة</label>
-                            <input id="inputDeviceTime" type="text" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono text-slate-300" placeholder="2026-11-15 17:20:36">
+                            <input id="inputDeviceTime" type="text" autocomplete="nope" spellcheck="false" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-mono text-slate-300" placeholder="2026-11-15 17:20:36">
                         </div>
                     </div>
                     <div id="duplicateNoteContainer" class="hidden">
                         <label class="block text-xs text-amber-400 mb-1">ملاحظات تأكيد المعاملة / موافقة الإدارة (إلزامي في حالات التحذير)</label>
-                        <input id="inputDuplicateNote" type="text" class="w-full glass-input px-3.5 py-2 rounded-xl text-xs text-white border-amber-500/50" placeholder="تم التأكد من أصل الفاتورة وموافقة إدارة الفرع...">
+                        <input id="inputDuplicateNote" type="text" autocomplete="nope" spellcheck="false" class="w-full glass-input px-3.5 py-2 rounded-xl text-xs text-white border-amber-500/50" placeholder="تم التأكد من أصل الفاتورة وموافقة إدارة الفرع...">
                     </div>
                 </div>
 
@@ -849,6 +849,22 @@
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('input', refreshDeviceIdRequirement);
             });
+            // الرقم القومي أرقام بس: أي حروف أو رموز (زي اللي المتصفح بيحطها من كلمة سر محفوظة) تتشال فوراً.
+            const nidEl = document.getElementById('inputNationalId');
+            if (nidEl) {
+                const cleanNationalId = function () {
+                    const raw = nidEl.value || '';
+                    if (!raw) return;
+                    if (/[^0-9\s]/.test(raw)) { nidEl.value = ''; return; }
+                    nidEl.value = raw.replace(/[^0-9]/g, '');
+                    if (nidEl.value.length > 14) nidEl.value = nidEl.value.slice(0, 14);
+                };
+                ['input', 'change', 'blur', 'paste'].forEach(function (evt) {
+                    nidEl.addEventListener(evt, function () { setTimeout(cleanNationalId, 0); });
+                });
+                setTimeout(cleanNationalId, 600);
+                setTimeout(cleanNationalId, 1600);
+            }
             // أول حاجة: آخر قيم مشتركة محفوظة على الجهاز (عشان يشتغل أوفلاين من غير ما يفقد الأرقام).
             applySharedSettings(getSharedSettings(), 'cache');
             initUsersDatabase();
@@ -3468,6 +3484,19 @@
             const note = document.getElementById('inputDuplicateNote').value.trim();
 
             // --- Completeness gate: required photos + required data ---
+            // رقم قومي غلط الشكل (مش 14 رقم) مينفعش يتحفظ ولا يتبعت طلب موافقة بيه.
+            if (evidenceScenario !== 'none' && nationalId && !/^[0-9]{14}$/.test(nationalId)) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'الرقم القومي غلط',
+                    html: '<p class="text-xs text-slate-300">الرقم القومي لازم يكون 14 رقم بالظبط. امسح الخانة واكتبه من جديد.</p>',
+                    confirmButtonText: 'حسناً'
+                });
+                const el = document.getElementById('inputNationalId');
+                if (el) { el.value = ''; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.focus(); }
+                return;
+            }
+
             const missing = collectMissingItems();
             let approvalToken = null;
 
