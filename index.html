@@ -472,6 +472,7 @@
                             <label class="block text-xs text-slate-400 mb-1">موديل الجهاز (Model)</label>
                             <input id="inputDeviceModel" type="text" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-semibold text-white" placeholder="ZTDX-EG8CH">
                             <p id="modelSourceNote" style="display:none" class="mt-1 text-[10px] font-bold text-emerald-300"></p>
+                            <p id="modelReqNote" style="display:none" class="mt-1 text-[10px] font-bold text-amber-300"></p>
                         </div>
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">سيريال الجهاز (S/N)</label>
@@ -844,7 +845,7 @@
         document.addEventListener('DOMContentLoaded', () => {
             initSystemSettings();
             setEvidenceScenario(evidenceScenario);
-            ['inputMacAddress', 'inputSerialNumber'].forEach(function (id) {
+            ['inputMacAddress', 'inputSerialNumber', 'inputDeviceModel'].forEach(function (id) {
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('input', refreshDeviceIdRequirement);
             });
@@ -2965,10 +2966,11 @@
         }
 
         function deviceIdRequirement() {
-            const out = { mac: '', serial: '' };
+            const out = { mac: '', serial: '', model: '' };
             if (!requireDeviceIds()) return out;
             const macVal = (document.getElementById('inputMacAddress').value || '').trim();
             const snVal = (document.getElementById('inputSerialNumber').value || '').trim();
+            const modelVal = (document.getElementById('inputDeviceModel').value || '').trim();
             if (!macVal) {
                 out.mac = (devBase64 && slotState.dev === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
                     : devBase64 ? 'الصورة لسه ما اتقرتش، اكتب الماك أو اضغط فحص'
@@ -2978,6 +2980,10 @@
                 out.serial = (snBase64 && slotState.sn === 'unclear') ? 'الصورة مش واضحة، اكتب اللي جواها'
                     : snBase64 ? 'الصورة لسه ما اتقرتش، اكتب السيريال أو اضغط فحص'
                         : 'مفيش صورة للاستيكر، اكتب السيريال اللي فيها';
+            }
+            // الموديل إجباري زي ما طلب: مفيش حفظ من غير موديل مكتوب أو مقروء من صورة الماك.
+            if (!modelVal) {
+                out.model = 'اكتب موديل الجهاز اللي جنب الصنف على الاستيكر';
             }
             return out;
         }
@@ -3000,11 +3006,13 @@
             };
             paint('inputMacAddress', 'macReqNote', req.mac, 'اكتب الماك', '585B690E25CA');
             paint('inputSerialNumber', 'serialReqNote', req.serial, 'اكتب السيريال', 'ZTDX-EG8CH-400-7996');
+            paint('inputDeviceModel', 'modelReqNote', req.model, 'اكتب الموديل', 'ZTDX-EG8CH');
             const box = document.getElementById('saveBlockNote');
             if (box) {
                 const parts = [];
                 if (req.mac) parts.push('الماك');
                 if (req.serial) parts.push('السيريال');
+                if (req.model) parts.push('الموديل');
                 box.textContent = parts.length ? 'الحفظ متوقف لحد ما تكتب: ' + parts.join(' و ') : '';
                 box.style.display = parts.length ? '' : 'none';
             }
@@ -3431,10 +3439,11 @@
         async function saveRecordToSheets() {
             // الماك والسيريال: الحفظ بيتوقف لو حقل مطلوب فاضي (صورة مش واضحة أو مفيش صورة).
             const needIds = refreshDeviceIdRequirement();
-            if (needIds.mac || needIds.serial) {
+            if (needIds.mac || needIds.serial || needIds.model) {
                 const rows = [];
                 if (needIds.mac) rows.push('<li>الماك: ' + esc(needIds.mac) + '</li>');
                 if (needIds.serial) rows.push('<li>السيريال: ' + esc(needIds.serial) + '</li>');
+                if (needIds.model) rows.push('<li>الموديل: ' + esc(needIds.model) + '</li>');
                 Swal.fire({
                     icon: 'warning',
                     title: 'الحفظ متوقف',
@@ -3442,7 +3451,7 @@
                         '<ul class="text-[11px] text-amber-300 text-right space-y-1 list-disc pr-5">' + rows.join('') + '</ul>',
                     confirmButtonText: 'حسناً'
                 });
-                const firstId = needIds.mac ? 'inputMacAddress' : 'inputSerialNumber';
+                const firstId = needIds.mac ? 'inputMacAddress' : (needIds.serial ? 'inputSerialNumber' : 'inputDeviceModel');
                 const firstEl = document.getElementById(firstId);
                 if (firstEl) { firstEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); firstEl.focus(); }
                 return;
