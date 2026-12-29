@@ -164,11 +164,6 @@
                 <span>👤 الحسابات</span>
             </button>
 
-            <!-- WhatsApp Config Button (For Master Only) -->
-            <button id="btnWhatsappConfig" onclick="openWhatsappConfigModal()" class="hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/40 text-emerald-200 text-xs font-bold transition">
-                <span>📱 أرقام الواتساب</span>
-            </button>
-
             <!-- Settings Button (For Master Only) -->
             <button id="btnSettings" onclick="openSettingsModal()" class="hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold transition">
                 <span>⚙️ الإعدادات</span>
@@ -206,22 +201,6 @@
     <!-- ========================================== -->
     <main class="max-w-7xl mx-auto space-y-6">
 
-        <!-- Master WhatsApp Quick Card (Visible for Master Only) -->
-        <div id="masterWhatsappBanner" class="hidden glass-card p-4 rounded-2xl flex flex-wrap items-center justify-between gap-4 border border-emerald-500/40 bg-emerald-950/20 shadow-lg">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xl">
-                    📱
-                </div>
-                <div>
-                    <h4 class="text-xs font-bold text-emerald-300">أرقام واتساب استلام إشعارات الماك (إدارة الشركة والدعم الفني):</h4>
-                    <p class="text-sm font-mono font-bold text-white mt-0.5" id="masterWhatsappDisplay">لم يتم تعيين أرقام بعد</p>
-                    <p class="text-[11px] text-amber-300 mt-1 hidden" id="settingsSyncNote"></p>
-                </div>
-            </div>
-            <button onclick="openWhatsappConfigModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow flex items-center gap-1.5">
-                <span>✏️ تعديل أرقام الواتساب</span>
-            </button>
-        </div>
 
             </div>
         </div>
@@ -341,7 +320,7 @@
                 <div id="slotWrap-dev" class="space-y-2 bg-slate-900/50 p-3 rounded-2xl border border-violet-500/25 shadow-sm hover:border-violet-500/40 transition">
                     <div class="flex items-center justify-between">
                         <label class="block text-xs font-bold text-violet-300">
-                            📺 2. شاشة استرداد الباسورد (الماك)
+                            📺 2. صورة الماك (شاشة الاسترداد أو استيكر الماك)
                         </label>
                         <span id="slot2Req" class="text-[10px] px-1.5 py-0.5 rounded-full bg-slate-700/70 text-slate-300 font-bold">اختياري</span>
                     </div>
@@ -366,7 +345,7 @@
                             <div class="w-7 h-7 rounded-lg bg-violet-500/15 text-violet-400 flex items-center justify-center text-lg mx-auto group-hover:scale-110 transition">
                                 🖥️
                             </div>
-                            <p id="devPlaceholderText" class="text-xs font-bold text-slate-200">صور الشاشة لو معاك، أو سيبها فاضية</p>
+                            <p id="devPlaceholderText" class="text-xs font-bold text-slate-200">صور الشاشة أو استيكر الماك — الماك والموديل بيتقروا منها</p>
                         </div>
                         <div id="devPreviewContainer" class="hidden flex flex-col items-center gap-1.5 w-full">
                             <img id="devPreviewImg" class="max-h-24 rounded-lg object-contain shadow border border-slate-700" alt="معاينة الشاشة">
@@ -492,6 +471,7 @@
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">موديل الجهاز (Model)</label>
                             <input id="inputDeviceModel" type="text" class="w-full glass-input px-3 py-2 rounded-xl text-xs font-semibold text-white" placeholder="ZTDX-EG8CH">
+                            <p id="modelSourceNote" style="display:none" class="mt-1 text-[10px] font-bold text-emerald-300"></p>
                         </div>
                         <div>
                             <label class="block text-xs text-slate-400 mb-1">سيريال الجهاز (S/N)</label>
@@ -805,22 +785,13 @@
                     <input id="settingWebhookUrl" type="url" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="https://script.google.com/macros/s/.../exec">
                 </div>
 
-                <!-- WhatsApp Notifications Recipient Phone Number -->
-                <div>
-                    <label class="block text-xs font-bold text-green-400 mb-1">
-                        رقم واتساب الإدارة / الدعم لاستلام إشعارات الماك (مع كود الدولة) — مشترك على كل الأجهزة:
-                    </label>
-                    <input id="settingWhatsappPhone" type="text" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="201012345678">
-                    <p class="text-[11px] text-slate-400 mt-1">يتم إرسال إشعار فوري وتفاصيل فك الباسورد لهذه الأرقام عند كل عملية. الأرقام مشتركة: أي تعديل من أي جهاز بيظهر على باقي الأجهزة.</p>
-                </div>
-
                 <!-- Branches List -->
                 <div>
                     <label class="block text-xs font-bold text-slate-300 mb-1">
                         قائمة فروع الشركة (مفصولة بفواصل) — مشتركة على كل الأجهزة
                     </label>
                     <textarea id="settingBranches" rows="2" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs text-white" placeholder="فرع باب اللوق, فرع الزقازيق, فرع طنطا, فرع أسيوط"></textarea>
-                    <p id="sharedSettingsStamp" class="text-[11px] text-emerald-300 mt-1">أرقام الواتساب والفروع مشتركة بين كل الأجهزة — بتتحفظ على الخادم وتظهر على أي جهاز بعد التحديث.</p>
+                    <p id="sharedSettingsStamp" class="text-[11px] text-emerald-300 mt-1">الفروع مشتركة بين كل الأجهزة — بتتحفظ على الخادم وتظهر على أي جهاز بعد التحديث.</p>
                     <p class="text-[11px] text-slate-400 mt-1">الحفظ محتاج مفتاح الوصول (ACCESS_TOKEN) على هذا الجهاز.</p>
                 </div>
             </div>
@@ -831,47 +802,6 @@
                 </button>
                 <button id="btnSaveSettings" onclick="saveSettings()" class="px-6 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-lg">
                     حفظ الإعدادات
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ========================================== -->
-    <!-- 6.5 WHATSAPP CONFIG MODAL (Master Only) -->
-    <!-- ========================================== -->
-    <div id="whatsappConfigModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-        <div class="glass-card max-w-lg w-full p-6 md:p-8 rounded-3xl shadow-2xl border border-emerald-500/40 space-y-6">
-            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-lg">
-                        📱
-                    </div>
-                    <div>
-                        <h3 class="text-base font-bold text-white">أرقام واتساب استلام إشعارات الماك</h3>
-                        <p class="text-xs text-emerald-300">إدارة الشركة والدعم الفني</p>
-                    </div>
-                </div>
-                <button onclick="closeWhatsappConfigModal()" class="text-slate-400 hover:text-white text-xl">✕</button>
-            </div>
-
-            <div class="space-y-4">
-                <div>
-                    <label class="block text-xs font-bold text-slate-200 mb-1.5">
-                        أرقام الهواتف المستلمة للإشعارات (مع كود الدولة مثل 20، مفصولة بفواصل):
-                    </label>
-                    <textarea id="modalWhatsappPhones" rows="3" class="w-full glass-input px-3.5 py-2.5 rounded-xl text-xs font-mono text-white" placeholder="مثال: 201012345678, 201198765432"></textarea>
-                    <p class="text-[11px] text-slate-400 mt-1.5 leading-relaxed">
-                        💡 بمجرد أن يقوم أي سيلز في أي فرع بحفظ جهاز DVR، سيتم إرسال الإشعار والتفاصيل لهذه الأرقام مع بيانات الماك والموديل والعميل. التعديل هنا بيتحفظ على الخادم ويظهر على كل الأجهزة.
-                    </p>
-                </div>
-            </div>
-
-            <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
-                <button onclick="closeWhatsappConfigModal()" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs font-semibold hover:bg-slate-700 transition">
-                    إلغاء
-                </button>
-                <button onclick="saveWhatsappNumbers()" class="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-lg">
-                    💾 حفظ الأرقام
                 </button>
             </div>
         </div>
@@ -906,6 +836,8 @@
         let devBase64 = null;
         let snBase64 = null;
         let currentSecurityStatus = null;
+        // آخر رد من السيرفر على الحفظ — بيقرأه سطر التأكيد بعد الحفظ.
+        let lastSaveServerResponse = null;
         let globalRecords = [];
 
         // Application Startup
@@ -1128,8 +1060,6 @@
             localStorage.setItem('admin_whatsapp_phone', wa);
             localStorage.setItem('branches_list', br);
 
-            const display = document.getElementById('masterWhatsappDisplay');
-            if (display) display.textContent = wa;
             loadBranchesIntoSelector();
 
             // الفروع بتيجي من السيرفر بعد الدخول، فلازم نرجّع الحساب على فرعه ونعيد تعبئة قائمة الموظفين.
@@ -1142,15 +1072,10 @@
                 fillEmployeePicker();
             }
 
-            const waField = document.getElementById('modalWhatsappPhones');
-            const waModal = document.getElementById('whatsappConfigModal');
-            if (waField && waModal && !waModal.classList.contains('hidden')) waField.value = wa;
             const brField = document.getElementById('settingBranches');
-            const phoneField = document.getElementById('settingWhatsappPhone');
             const setModal = document.getElementById('settingsModal');
             if (setModal && !setModal.classList.contains('hidden')) {
                 if (brField) brField.value = br;
-                if (phoneField) phoneField.value = wa;
             }
 
             const stamp = document.getElementById('sharedSettingsStamp');
@@ -1501,6 +1426,8 @@
             if (!body.client_ref) body.client_ref = newClientRef();
             try {
                 const data = await sheetPost(body);
+                // رد السيرفر بيتسجل عشان شاشة التأكيد ما تقولش «اتبعت على تيليجرام» غير لما السيرفر يقولها.
+                lastSaveServerResponse = data || null;
                 if (data && data.status === 'success') return true;
                 if (data && data.error === 'unauthorized') {
                     const needSession = String(data.reason || '') === 'need_session';
@@ -1797,30 +1724,6 @@
         // ==========================================
         // ROLE-BASED ACCESS CONTROL (RBAC)
         // ==========================================
-        async function openWhatsappConfigModal() {
-            document.getElementById('modalWhatsappPhones').value = getSharedSettings().whatsapp_phone;
-            document.getElementById('whatsappConfigModal').classList.remove('hidden');
-            await loadSharedSettings();
-        }
-
-        function closeWhatsappConfigModal() {
-            document.getElementById('whatsappConfigModal').classList.add('hidden');
-        }
-
-        async function saveWhatsappNumbers() {
-            const raw = document.getElementById('modalWhatsappPhones').value.trim();
-            if (!raw) {
-                Swal.fire({ icon: 'warning', title: 'يرجى كتابة رقم واتساب واحد على الأقل' });
-                return;
-            }
-            const saved = await saveSharedSettings(raw, getSharedSettings().branches);
-            if (!saved) return;
-            const display = document.getElementById('masterWhatsappDisplay');
-            if (display) display.textContent = saved.whatsapp_phone;
-            closeWhatsappConfigModal();
-            Swal.fire({ icon: 'success', title: 'تم حفظ الأرقام لكل الأجهزة!', timer: 1500, showConfirmButton: false });
-        }
-
         // v11: إدارة الموظفين وإدارة الحسابات للـ admin (master) بس.
         // الواجهة بتخفي الأدوات عن أي دور تاني، والسيرفر بيرفض الطلب نفسه كمان لو اتبعت من بره.
         function isMasterUser() { return !!(currentUser && currentUser.role === 'master'); }
@@ -1845,9 +1748,6 @@
             if (btnMonthlyReport) btnMonthlyReport.classList.add('hidden');
             const btnManageSales = document.getElementById('btnManageSales');
             const btnManageUsersText = document.getElementById('btnManageUsersText');
-            const btnWhatsappConfig = document.getElementById('btnWhatsappConfig');
-            const masterWhatsappBanner = document.getElementById('masterWhatsappBanner');
-            const masterWhatsappDisplay = document.getElementById('masterWhatsappDisplay');
             const btnSettings = document.getElementById('btnSettings');
             const subtext = document.getElementById('tableFilterSubtext');
             const topStatusCards = document.getElementById('topStatusCards');
@@ -1871,8 +1771,6 @@
                 btnManageSales.style.display = 'none';
                 const btnEmpSales = document.getElementById('btnManageEmployees');
                 if (btnEmpSales) { btnEmpSales.classList.add('hidden'); btnEmpSales.style.display = 'none'; }
-                btnWhatsappConfig.classList.add('hidden');
-                masterWhatsappBanner.classList.add('hidden');
                 btnSettings.classList.add('hidden');
                 if (topStatusCards) topStatusCards.classList.add('hidden'); // Hide status cards for sales
 
@@ -1896,8 +1794,6 @@
                 const btnEmpMgr = document.getElementById('btnManageEmployees');
                 if (btnEmpMgr) { btnEmpMgr.classList.remove('hidden'); btnEmpMgr.style.display = ''; }
 
-                btnWhatsappConfig.classList.add('hidden');
-                masterWhatsappBanner.classList.add('hidden');
                 btnSettings.classList.add('hidden');
                 if (topStatusCards) topStatusCards.classList.add('hidden'); // Hide status cards for manager
 
@@ -1919,12 +1815,6 @@
                 const btnEmpMaster = document.getElementById('btnManageEmployees');
                 if (btnEmpMaster) { btnEmpMaster.classList.remove('hidden'); btnEmpMaster.style.display = ''; }
                 
-                // Visible WhatsApp Management for Master
-                btnWhatsappConfig.classList.remove('hidden');
-                masterWhatsappBanner.classList.remove('hidden');
-                if (masterWhatsappDisplay) {
-                    masterWhatsappDisplay.textContent = getSharedSettings().whatsapp_phone || DEFAULT_WHATSAPP_PHONE;
-                }
                 btnSettings.classList.remove('hidden');
                 const btnPw = document.getElementById('btnPasswords');
                 if (btnPw) btnPw.classList.remove('hidden');
@@ -2725,14 +2615,12 @@
             document.getElementById('settingWebhookUrl').value = localStorage.getItem('google_webhook_url') || '';
             // نعرض آخر قيمة معروفة فوراً (مفيش خانات فاضية)، وبعدين نستبدلها بقيمة الخادم.
             const known = getSharedSettings();
-            document.getElementById('settingWhatsappPhone').value = known.whatsapp_phone;
             document.getElementById('settingBranches').value = known.branches;
             document.getElementById('settingsModal').classList.remove('hidden');
             // زرار الحفظ مقفول لحد ما القراءة تخلص، عشان مفيش حد يحفظ نسخة قديمة فوق الجديدة.
             setSettingsSaving(false);
             await loadSharedSettings();
             const fresh = getSharedSettings();
-            document.getElementById('settingWhatsappPhone').value = fresh.whatsapp_phone;
             document.getElementById('settingBranches').value = fresh.branches;
             const stamp = document.getElementById('sharedSettingsStamp');
             if (stamp) {
@@ -2751,7 +2639,9 @@
             const accessTok = document.getElementById('settingAccessToken').value.trim();
             const key = document.getElementById('settingApiKey').value.trim();
             const webhook = document.getElementById('settingWebhookUrl').value.trim();
-            const whatsapp = document.getElementById('settingWhatsappPhone').value.trim();
+            // أرقام الواتساب اتشالت من الشاشة: بنبعت المحفوظ زي ما هو عشان إعدادات الفروع تتحفظ
+            // من غير ما نلمس الأرقام القديمة على الخادم.
+            const whatsapp = (getSharedSettings().whatsapp_phone || DEFAULT_WHATSAPP_PHONE);
             const branches = document.getElementById('settingBranches').value.trim();
 
             // دول إعدادات هذا الجهاز فقط
@@ -2759,8 +2649,8 @@
             localStorage.setItem('gemini_api_key', key);
             localStorage.setItem('google_webhook_url', webhook);
 
-            if (!whatsapp || !branches) {
-                Swal.fire({ icon: 'warning', title: 'اكمل أرقام الواتساب وقائمة الفروع' });
+            if (!branches) {
+                Swal.fire({ icon: 'warning', title: 'اكتب قائمة الفروع الأول' });
                 return;
             }
 
@@ -3256,6 +3146,35 @@
             if (el) el.addEventListener('input', function () { markMissingInputs(); });
         })();
 
+        // الموديل ممكن ييجي من تلات صور. الأولوية: استيكر السيريال (مكتوب عليه MODEL)،
+        // وبعده صورة الماك (شاشة الاسترداد أو استيكر الماك)، وأخيراً الفاتورة.
+        // اللي مالوش موديل بيتخطى، ومفيش أي تخمين لو التلاتة فاضيين.
+        function pickDeviceModel(invoiceModel, macModel, labelModel) {
+            const norm = function (v) {
+                const s = String(v === undefined || v === null ? '' : v).trim();
+                if (!s || s === '-' || s === '—' || s === 'null' || s === 'undefined') return '';
+                return s;
+            };
+            const label = norm(labelModel);
+            if (label) return { model: label, source: 'label' };
+            const mac = norm(macModel);
+            if (mac) return { model: mac, source: 'mac' };
+            const invoice = norm(invoiceModel);
+            if (invoice) return { model: invoice, source: 'invoice' };
+            return { model: '', source: '' };
+        }
+
+        // سطر صغير تحت خانة الموديل يقول اتقرأ منين، عشان يتأكد إنه أخده من صورة الماك.
+        function setModelSourceNote(source) {
+            const el = document.getElementById('modelSourceNote');
+            if (!el) return;
+            const text = source === 'label' ? 'اتقرأ من استيكر السيريال'
+                : source === 'mac' ? 'اتقرأ من صورة الماك'
+                    : source === 'invoice' ? 'اتقرأ من الفاتورة' : '';
+            el.textContent = text ? text + ' — راجعه' : '';
+            el.style.display = text ? '' : 'none';
+        }
+
         async function processDualImages() {
             if (!idBase64 && !devBase64 && !snBase64) {
                 Swal.fire({
@@ -3291,19 +3210,31 @@
 - ممنوع تاخد اسم الشركة أو المتجر اللي في رأس الفاتورة، ولا اسم البائع أو المندوب أو التوقيع، ولا اسم المورد أو البنك، ولا أي اسم في خانات الأجهزة.
 - لو مفيش اسم عميل مكتوب، رجّع "" في customer_name ومتخمّنش.
 - الرقم القومي 14 رقم إن كان مكتوب، والعنوان أو المحافظة إن كانت مكتوبة، والسيريال والموديل زي ما هما مطبوعين.
+- الموديل بيتكتب زي ما هو مطبوع جنب الصنف (مثال ZTDX-EG8CH). لو الفاتورة مفيهاش موديل مطبوع، ارجع "" في device_model ومتخمّنش.
 أرجع JSON فقط: {"customer_name": "...", "national_id": "...", "address": "...", "serial_number": "...", "device_model": "..."}`;
-                const promptDev = `أنت خبير في قراءة شاشات استرداد كلمة المرور لأجهزة كاميرات المراقبة DVR (ZeroTech / Dahua). استخرج بدقة:
-1. عنوان الماك (mac_address) المكون من 12 خانة هكساديسيمال بدون نقط أو مسافات.
-2. موديل الجهاز (device_model).
-3. وقت وتاريخ الشاشة الحالي (device_time).
+                const promptDev = `أنت خبير في قراءة بيانات أجهزة كاميرات المراقبة DVR (ZeroTech / Dahua). الصورة ممكن تكون واحدة من اتنين، واتعامل مع اللي شايفه فعلاً:
+(أ) شاشة استرداد كلمة المرور: عليها عنوان الماك، وأحياناً اسم الموديل.
+(ب) استيكر/ليبل الجهاز: عليه الماك مطبوع، ومعه غالباً الموديل (MODEL) والسيريال (S/N).
+استخرج بدقة:
+1. عنوان الماك (mac_address): 12 خانة هكساديسيمال، من غير نقط ولا شرطات ولا مسافات (مثال 585B690E25CA).
+2. موديل الجهاز (device_model): زي ما هو مطبوع في الصورة، غالباً بعد كلمة MODEL أو في سطر الموديل، مثل ZTDX-EG8CH.
+3. وقت وتاريخ الشاشة (device_time) لو مكتوب على الشاشة.
+قواعد:
+- الموديل بيتاخد من الصورة دي بس. لو مفيهاش موديل مطبوع، ارجع "" في device_model ومتخمّنش ومتكمّلش رقم من السيريال.
+- متحطّش السيريال في mac_address، ومتحطّش الماك في device_model.
+- لو الماك مش مقروء، ارجع "" في mac_address.
 أرجع النتيجة بصيغة JSON فقط: {"mac_address": "...", "device_model": "...", "device_time": "..."}`;
 
                 const promptSn = `أنت خبير في قراءة استيكرات أجهزة كاميرات المراقبة DVR (ZeroTech / AOI). استخرج بدقة تامة:
 1. سيريال الجهاز التسلسلي (serial_number) المكتوب بعد S/N: بدقة تامة مثل ZTDX-EG8CH-400-7996
 2. موديل الجهاز (device_model) المكتوب بعد MODEL: مثل ZTDX-EG8CH
+قواعد:
+- لو MODEL مش مطبوع في الاستيكر، ارجع "" في device_model ومتخمّنش ومتاخدش السيريال مكانه.
+- لو السيريال مش مقروء، ارجع "" في serial_number.
 أرجع النتيجة بصيغة JSON فقط: {"serial_number": "...", "device_model": "..."}`;
 
                 // 1) الصورة الأولى: فاتورة (حالة الفاتورة) أو بطاقة (حالة البطاقة)
+                let invoiceModel = '';
                 if (idBase64) {
                     Swal.update({
                         html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-indigo-300 font-bold">' +
@@ -3316,7 +3247,7 @@
                     if (d1.address) document.getElementById('inputAddress').value = d1.address;
                     if (evidenceScenario === 'invoice') {
                         if (d1.serial_number) document.getElementById('inputSerialNumber').value = String(d1.serial_number).toUpperCase();
-                        if (d1.device_model) document.getElementById('inputDeviceModel').value = d1.device_model;
+                        invoiceModel = d1.device_model || '';
                     }
                     slotState.id = (d1.customer_name || d1.national_id) ? 'ok' : 'unclear';
                 }
@@ -3346,12 +3277,16 @@
                     slotState.sn = document.getElementById('inputSerialNumber').value ? 'ok' : 'unclear';
                 }
 
-                // Device model: preference from serial sticker if present, else DVR screen
-                if (snData && snData.device_model) {
-                    document.getElementById('inputDeviceModel').value = snData.device_model;
-                } else if (devData && devData.device_model) {
-                    document.getElementById('inputDeviceModel').value = devData.device_model;
+                // Device model: label sticker (explicit MODEL) first, then the MAC photo, then the invoice.
+                const modelPick = pickDeviceModel(
+                    invoiceModel,
+                    devData && devData.device_model,
+                    snData && snData.device_model
+                );
+                if (modelPick.model) {
+                    document.getElementById('inputDeviceModel').value = modelPick.model;
                 }
+                setModelSourceNote(modelPick.source);
 
                 Swal.update({
                     html: '<div class="space-y-2 mt-2"><div class="w-8 h-8 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin mx-auto"></div><p class="text-xs text-emerald-300 font-bold">فحص سجلات الفروع والتحقق الأمني في Google Sheets...</p></div>'
@@ -3491,7 +3426,7 @@
         }
 
         // ==========================================
-        // SAVE TRANSACTION & WHATSAPP DISPATCH
+        // SAVE TRANSACTION
         // ==========================================
         async function saveRecordToSheets() {
             // الماك والسيريال: الحفظ بيتوقف لو حقل مطلوب فاضي (صورة مش واضحة أو مفيش صورة).
@@ -3588,6 +3523,7 @@
                 client_ref: newClientRef()
             };
 
+            lastSaveServerResponse = null;
             const saved = await sendRecord(recordPayload);
 
             const activeBefore = getActiveRequest();
@@ -3602,11 +3538,13 @@
                     html: `<p class="text-xs text-slate-300 mb-2">لم نصل إلى Google Sheets الآن، لذلك لم تُسجَّل المعاملة في الشيت بعد.</p>
                            <p class="text-[11px] text-amber-300">المعاملة محفوظة في قائمة الإرسال وستُرسل تلقائياً عند عودة الاتصال، أو اضغط «إعادة المحاولة الآن».</p>`,
                     confirmButtonText: 'حسناً'
-                }).then(() => promptWhatsAppNotification(recordPayload));
+                });
             } else {
-                promptWhatsAppNotification(recordPayload);
+                showSaveSuccess();
             }
 
+            resetInputs();
+            refreshLiveFeed();
             renderOutboxBanner();
             renderFilteredTable(globalRecords);
         }
@@ -3618,70 +3556,26 @@
             renderFilteredTable(globalRecords);
         }
 
-        // WhatsApp Notification Dispatcher (Supports single or multiple numbers + auto format)
-        function formatWhatsappNumber(num) {
-            let p = String(num).trim().replace(/[^0-9]/g, '');
-            if (p.startsWith('01') && p.length === 11) {
-                p = '2' + p; // Converts 01012345678 to 201012345678
-            } else if (p.startsWith('1') && p.length === 10) {
-                p = '20' + p;
-            }
-            return p;
-        }
-
-        function promptWhatsAppNotification(record) {
-            const rawPhones = getSharedSettings().whatsapp_phone || DEFAULT_WHATSAPP_PHONE;
-            const phoneList = rawPhones.split(',').map(p => formatWhatsappNumber(p)).filter(Boolean);
-            
-            const waText = 
-`⚡ *طلب فك باسورد جهاز DVR جديد - ZeroPass*
-🏢 *الفرع:* ${record.branch_name}
-👤 *السيلز:* ${record.employee_name}
-━━━━━━━━━━━━━
-🪪 *العميل:* ${record.customer_name}
-🔢 *الرقم القومي:* ${record.national_id}
-🖥️ *الموديل:* ${record.device_model}
-⚡ *الماك (MAC):* ${record.mac_address}
-🏷️ *السيريال (S/N):* ${record.serial_number || '-'}
-🕒 *وقت الجهاز:* ${record.device_time}
-🛡️ *الحالة الأمنية:* ${record.security_status}
-${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_confirm_note : ''}`;
-
-            const encodedWa = encodeURIComponent(waText);
-
-            let buttonsHtml = '';
-            if (phoneList.length > 1) {
-                buttonsHtml = phoneList.map((ph, idx) => `
-                    <a href="https://wa.me/${ph}?text=${encodedWa}" target="_blank" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-lg transition w-full my-1">
-                        <span>📱 إرسال واتساب للرقم (${idx + 1}): ${ph}</span>
-                    </a>
-                `).join('');
-            } else {
-                const singlePhone = phoneList[0] || DEFAULT_WHATSAPP_PHONE;
-                buttonsHtml = `
-                    <a href="https://wa.me/${singlePhone}?text=${encodedWa}" target="_blank" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-xl transition w-full">
-                        <span>📱 إرسال إشعار فوري عبر WhatsApp</span>
-                    </a>
-                `;
-            }
-
+        // تأكيد الحفظ: مفيش أي رسالة واتساب ولا لينك بيفتح واتساب.
+        // سطر واحد بيقفل لوحده، ومفيش زرار ومفيش أي حاجة مستنية من السيلز.
+        // «اتبعت على تيليجرام» بتتقال بس لو رد السيرفر قال إن الإشعار اتبعت فعلاً؛
+        // لو السيرفر ما قالش، بنقول إن المعاملة اتحفظت وبس.
+        function showSaveSuccess() {
             const wasAuto = !!window.__lastSaveWasAuto;
             window.__lastSaveWasAuto = false;
+            const srv = lastSaveServerResponse || null;
+            lastSaveServerResponse = null;
+            const telegramSent = !!(srv && srv.telegram === true);
             Swal.fire({
                 icon: 'success',
-                title: wasAuto ? '✅ اتحفظت تلقائياً على سجل الماستر' : 'تم تسجيل المعاملة بنجاح! 💾',
-                html: `
-                    <p class="text-xs text-slate-300 mb-3">تم حفظ العملية في Google Sheets. اضغط بالأسفل لإرسال الإشعار للإدارة فوراً:</p>
-                    <div class="space-y-2">
-                        ${buttonsHtml}
-                    </div>
-                `,
-                confirmButtonText: 'إغلاق',
-                showConfirmButton: true
+                title: wasAuto ? '✅ اتحفظت تلقائياً على سجل الماستر' : 'تم تسجيل المعاملة',
+                text: telegramSent
+                    ? 'اتحفظت في Google Sheets، والإشعار اتبعت على تيليجرام.'
+                    : 'اتحفظت في Google Sheets.',
+                timer: 2400,
+                showConfirmButton: false,
+                allowOutsideClick: true
             });
-
-            resetInputs();
-            refreshLiveFeed();
         }
 
         // ==========================================
@@ -3908,6 +3802,7 @@ ${record.duplicate_confirm_note ? '📝 *ملاحظات:* ' + record.duplicate_c
                         '<div><span class="text-slate-500">الرقم القومي:</span> <span class="font-mono">' + esc((reqMeta && reqMeta.nid) || r.national_id || '-') + '</span></div>' +
                         '<div><span class="text-slate-500">الماك:</span> <span class="font-mono">' + esc((reqMeta && reqMeta.mac) || r.mac_address || '-') + '</span></div>' +
                         '<div><span class="text-slate-500">السيريال:</span> <span class="font-mono">' + esc((reqMeta && reqMeta.serial) || r.serial_number || '-') + '</span></div>' +
+                        '<div><span class="text-slate-500">الموديل:</span> ' + esc(r.device_model || '-') + '</div>' +
                         '<div><span class="text-slate-500">وقت الجهاز:</span> <span dir="ltr">' + esc(r.device_time || '-') + '</span></div>' +
                         '<div><span class="text-slate-500">تاريخ التسجيل:</span> <span dir="ltr">' + esc(when || '-') + '</span></div>' +
                         note + reqBtns + del +
