@@ -665,14 +665,16 @@
 
             <p id="empServerNote" class="hidden text-[11px] leading-relaxed rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 p-2.5"></p>
 
-            <div class="flex gap-2">
+            <p id="empReadOnlyNote" class="hidden text-[11px] leading-relaxed rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-200 p-2.5">الإضافة والمسح على حساب الـ admin بس. الأسماء اللي تحت للعرض.</p>
+
+            <div id="empAddRow" class="flex gap-2">
                 <input id="empNewName" type="text" placeholder="اسم الموظف" onkeydown="if(event.key==='Enter'){event.preventDefault();addEmployeeName();}" class="flex-1 glass-input px-3 py-2 rounded-xl text-xs text-white">
                 <button type="button" onclick="addEmployeeName()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">إضافة</button>
             </div>
 
             <div id="empList" class="space-y-1.5 max-h-64 overflow-y-auto"></div>
 
-            <div class="rounded-2xl border border-slate-800 bg-slate-900/40 p-3 space-y-2">
+            <div id="empImportBlock" class="rounded-2xl border border-slate-800 bg-slate-900/40 p-3 space-y-2">
                 <p class="text-xs font-bold text-slate-200">📥 رفع ملف أسماء (Excel أو CSV)</p>
                 <p class="text-[10px] text-slate-400 leading-relaxed">اسم في كل سطر، أو عمودين: الاسم والفرع. لو الملف فيه عمود فرع، هو اللي بيتّبع.</p>
                 <label class="flex items-center justify-center gap-2 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-bold cursor-pointer border border-slate-700">
@@ -1308,8 +1310,9 @@
             if (pass) { setPendingHash(newName, await sha256Hex(pass)); target.mustChangePassword = false; }
             saveUsers(list);
 
-            // التصريح بكلمة مرور الماستر الحالية (وقبل ما نغيّر اسمه على الجهاز)
-            const ok = await pushUsersToServer(master);
+            // التصريح بكلمة مرور الماستر الحالية (وقبل ما نغيّر اسمه على الجهاز).
+            // v11: بتهاش زي الدخول بالظبط — السيرفر بيقارن هاش، فالباسورد الخام كان بيترفض دايماً.
+            const ok = await pushUsersToServer(await sha256Hex(master));
             if (!ok) {
                 saveUsers(before); // نرجّع كل حاجة زي ما كانت
                 return;
@@ -1818,6 +1821,14 @@
             Swal.fire({ icon: 'success', title: 'تم حفظ الأرقام لكل الأجهزة!', timer: 1500, showConfirmButton: false });
         }
 
+        // v11: إدارة الموظفين وإدارة الحسابات للـ admin (master) بس.
+        // الواجهة بتخفي الأدوات عن أي دور تاني، والسيرفر بيرفض الطلب نفسه كمان لو اتبعت من بره.
+        function isMasterUser() { return !!(currentUser && currentUser.role === 'master'); }
+
+        function staffAdminOnlyAlert() {
+            Swal.fire({ icon: 'warning', title: 'الصلاحية دي للـ admin بس', text: 'إضافة الموظفين ومسحهم على حساب الـ admin. القائمة متاحة للعرض بس.' });
+        }
+
         function applyUserPermissions() {
             const role = currentUser.role; // 'sales', 'manager', 'master'
             // زرار الحسابات للماستر بس — نقفله الأول لكل الأدوار وبعدين نفتحه في فرع الماستر
@@ -1933,6 +1944,7 @@
         }
 
         async function openManageSalesModal() {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const modal = document.getElementById('manageSalesModal');
             const subtitle = document.getElementById('manageSalesSubtitle');
             const formTitle = document.getElementById('formAddUserTitle');
@@ -1975,6 +1987,7 @@
         }
 
         async function registerLocalUser(id) {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const pending = (window.__unregisteredUsers || []).find(u => u.id === id);
             if (!pending) return;
             const users = getUsers();
@@ -2082,6 +2095,7 @@
 
         async function handleAddNewSales(e) {
             e.preventDefault();
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const name = document.getElementById('newSalesName').value.trim();
             const username = document.getElementById('newSalesUsername').value.trim().toLowerCase();
             const pass = document.getElementById('newSalesPassword').value.trim();
@@ -2140,6 +2154,7 @@
         }
 
         async function resetSalesPassword(id) {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const defaultHash = await sha256Hex('123456');
             Swal.fire({
                 title: 'تصفير كلمة المرور',
@@ -2173,6 +2188,7 @@
         }
 
         function deleteSalesUser(id) {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             Swal.fire({
                 title: 'حذف حساب المستخدم',
                 html: '<div class="text-right text-xs text-slate-300 space-y-2"><p class="font-bold text-amber-300">⚠️ تنبيه هام:</p><p>سيتم حذف صلاحية الدخول وكلمة المرور لهذا الموظف فقط لمنعه من استخدام المنظومة.</p><p class="text-emerald-400 font-bold">🛡️ جميع المعاملات السابقة المسجلة باسم هذا الموظف ستظل محفوظة بالكامل في شيت الإكسل وفي المنظومة دون أي مساس بها.</p></div>',
@@ -2275,6 +2291,7 @@
         }
 
         async function persistEmployees(branch, names) {
+            if (!isMasterUser()) return { ok: false, reason: 'forbidden' };
             const map = employeesMap();
             map[String(branch || '').trim()] = names.slice();
             saveEmployeesMap(map);
@@ -2293,7 +2310,9 @@
 
         function employeeSaveMessage(res) {
             if (res.ok) return;
-            if (res.reason === 'old_backend') {
+            if (res.reason === 'forbidden') {
+                Swal.fire({ icon: 'warning', title: 'مش مسموح', text: 'إضافة الموظفين ومسحهم على حساب الـ admin بس.' });
+            } else if (res.reason === 'old_backend') {
                 Swal.fire({ icon: 'info', title: 'الأسماء اتحفظت على الجهاز ده', text: 'الخادم لسه على النسخة القديمة. بعد تحديث السكربت هتتزامن مع كل الأجهزة.' });
             } else if (res.reason === 'need_cred') {
                 Swal.fire({ icon: 'warning', title: 'مش قادر أحفظ على الخادم', text: 'سجّل خروج ودخول تاني عشان أقدر أأكد حسابك، وبعدين جرّب تاني.' });
@@ -2396,6 +2415,14 @@
                 fixed.classList.remove('hidden');
                 fixed.textContent = currentUser.branch || '';
             }
+            // v11: أدوات الإضافة والمسح للـ admin بس — المدير يشوف الأسماء بس.
+            const canEdit = isMasterUser();
+            const addRow = document.getElementById('empAddRow');
+            if (addRow) addRow.classList.toggle('hidden', !canEdit);
+            const importBlock = document.getElementById('empImportBlock');
+            if (importBlock) importBlock.classList.toggle('hidden', !canEdit);
+            const roNote = document.getElementById('empReadOnlyNote');
+            if (roNote) roNote.classList.toggle('hidden', canEdit);
             document.getElementById('empImportPreview').innerHTML = '';
             document.getElementById('empImportText').value = '';
             document.getElementById('empNewName').value = '';
@@ -2417,7 +2444,7 @@
                 box.innerHTML = names.length ? names.map(function (n, i) {
                     return '<div class="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-800">' +
                         '<span class="text-xs text-slate-100">' + esc(n) + '</span>' +
-                        '<button type="button" onclick="removeEmployeeName(' + i + ')" class="text-red-300 text-[11px] font-bold px-2 py-1 rounded-lg bg-red-500/10 border border-red-500/30">حذف</button>' +
+                        (isMasterUser() ? '<button type="button" onclick="removeEmployeeName(' + i + ')" class="text-red-300 text-[11px] font-bold px-2 py-1 rounded-lg bg-red-500/10 border border-red-500/30">حذف</button>' : '') +
                         '</div>';
                 }).join('') : '<p class="text-[11px] text-slate-500 px-1">مفيش أسماء في الفرع ده لسه.</p>';
             }
@@ -2435,6 +2462,7 @@
         }
 
         async function addEmployeeName() {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const input = document.getElementById('empNewName');
             const branch = empModalBranch();
             const name = String(input.value || '').trim();
@@ -2453,6 +2481,7 @@
         }
 
         async function removeEmployeeName(idx) {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const branch = empModalBranch();
             const names = employeesOf(branch);
             if (idx < 0 || idx >= names.length) return;
@@ -2487,6 +2516,7 @@
         }
 
         function readEmployeeFile(input) {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); input.value = ''; return; }
             const file = input.files && input.files[0];
             if (!file) return;
             const nameLine = document.getElementById('empImportFileName');
@@ -2524,6 +2554,7 @@
         }
 
         function previewEmployeeImport() {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const text = document.getElementById('empImportText').value;
             if (String(text || '').trim()) {
                 importRows = rowsFromText(text);
@@ -2588,6 +2619,7 @@
         }
 
         async function applyEmployeeImport() {
+            if (!isMasterUser()) { staffAdminOnlyAlert(); return; }
             const checked = window.__importChecked || [];
             const willAdd = checked.filter(function (r) { return r.status === 'add'; });
             if (!willAdd.length) return;
