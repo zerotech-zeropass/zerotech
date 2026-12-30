@@ -849,6 +849,10 @@
                 const el = document.getElementById(id);
                 if (el) el.addEventListener('input', refreshDeviceIdRequirement);
             });
+            ['inputMacAddress', 'inputSerialNumber', 'inputNationalId'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('input', invalidateSecurityCheck);
+            });
             // الرقم القومي أرقام بس: أي حروف أو رموز (زي اللي المتصفح بيحطها من كلمة سر محفوظة) تتشال فوراً.
             const nidEl = document.getElementById('inputNationalId');
             if (nidEl) {
@@ -3415,6 +3419,23 @@
             }
         }
 
+        // أي تغيير في الماك أو السيريال أو الرقم القومي بيلغي نتيجة الفحص القديمة،
+        // عشان ما يفضلش بانر «معاملة جديدة سليمة» وهو لسه ما اتفحصش على الأرقام الجديدة.
+        function invalidateSecurityCheck() {
+            currentSecurityStatus = null;
+            const banner = document.getElementById('securityBanner');
+            if (banner) {
+                banner.className = 'p-6 rounded-3xl shadow-2xl transition-all duration-300 border bg-slate-800/40 border-slate-700 text-slate-300';
+                banner.innerHTML = '<div class="flex items-start gap-4"><div class="text-3xl">🔎</div><div class="space-y-1">' +
+                    '<span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-slate-700/60 text-slate-200">لم يتم التحقق بعد</span>' +
+                    '<h3 class="text-base font-bold text-white">اتغيرت بيانات الجهاز</h3>' +
+                    '<p class="text-xs text-slate-400 leading-relaxed">التحقق من سجلات الفروع بيتم وقت الحفظ، أو اضغط «فحص واستخراج» بعد رفع الصور.</p>' +
+                    '</div></div>';
+            }
+            const nc = document.getElementById('duplicateNoteContainer');
+            if (nc) nc.classList.add('hidden');
+        }
+
         function renderBanner(check) {
             currentSecurityStatus = check;
             const banner = document.getElementById('securityBanner');
@@ -3484,6 +3505,10 @@
             const note = document.getElementById('inputDuplicateNote').value.trim();
 
             // --- Completeness gate: required photos + required data ---
+            // التحقق من سجلات الفروع بيتعمل وقت الحفظ كمان، مش بس بعد فحص الصور،
+            // عشان الإدخال اليدوي (ماك وسيريال من غير فاتورة) ما يعديش من غير مقارنة.
+            try { await performCrossCheck(nationalId, macAddress, serialNumber); } catch (e) { /* الفحص المحلي بيتكفل */ }
+
             // رقم قومي غلط الشكل (مش 14 رقم) مينفعش يتحفظ ولا يتبعت طلب موافقة بيه.
             if (evidenceScenario !== 'none' && nationalId && !/^[0-9]{14}$/.test(nationalId)) {
                 Swal.fire({
