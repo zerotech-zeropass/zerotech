@@ -434,6 +434,9 @@
                     كتابة بإيدك أو بالفحص
                 </div>
             </div>
+            <div id="step2LockNote" class="mt-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-[11px] font-bold text-amber-300">
+                🔒 البيانات مقفولة لحد ما ترفع صورة في الخطوة ١. مفيش إدخال بيانات من غير صورة.
+            </div>
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
 
@@ -869,6 +872,7 @@
                 setTimeout(cleanNationalId, 600);
                 setTimeout(cleanNationalId, 1600);
             }
+            applyStep2Lock();
             // أول حاجة: آخر قيم مشتركة محفوظة على الجهاز (عشان يشتغل أوفلاين من غير ما يفقد الأرقام).
             applySharedSettings(getSharedSettings(), 'cache');
             initUsersDatabase();
@@ -2777,6 +2781,7 @@
                 document.getElementById('devPlaceholder').classList.remove('hidden');
                 document.getElementById('devPreviewContainer').classList.add('hidden');
             }
+            applyStep2Lock();
         }
 
         function setupDropZones() {
@@ -2857,19 +2862,67 @@
                     document.getElementById('snPreviewImg').src = dataUrl;
                     document.getElementById('snPreviewContainer').classList.remove('hidden');
                 }
+                applyStep2Lock();
             });
+        }
+
+        // قفل بيانات المعاملة لحد ما ترفع صورة في الخطوة ١:
+        // مفيش إدخال بيانات من غير صورة، وده بيتطبق على كل الحقول والملاحظات.
+        const STEP2_FIELD_IDS = ['inputCustomerName', 'inputNationalId', 'inputAddress', 'inputMacAddress',
+            'inputDeviceModel', 'inputSerialNumber', 'inputDeviceTime', 'inputDuplicateNote'];
+
+        function hasStep1Photo() {
+            return !!(idBase64 || devBase64 || snBase64);
+        }
+
+        function applyStep2Lock() {
+            const locked = !hasStep1Photo();
+            STEP2_FIELD_IDS.forEach(function (id) {
+                const el = document.getElementById(id);
+                if (!el) return;
+                el.disabled = locked;
+                if (locked) {
+                    el.classList.add('opacity-40', 'cursor-not-allowed');
+                } else {
+                    el.classList.remove('opacity-40', 'cursor-not-allowed');
+                }
+            });
+            const note = document.getElementById('step2LockNote');
+            if (note) note.style.display = locked ? '' : 'none';
+        }
+
+        function clearTransactionFields() {
+            ['inputCustomerName', 'inputNationalId', 'inputAddress', 'inputMacAddress',
+                'inputDeviceModel', 'inputSerialNumber', 'inputDeviceTime', 'inputDuplicateNote'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) el.value = '';
+            });
+            const src = document.getElementById('modelSourceNote');
+            if (src) { src.textContent = ''; src.style.display = 'none'; }
+            const nidNote = document.getElementById('modelReqNote');
+            if (nidNote) { nidNote.textContent = ''; nidNote.style.display = 'none'; }
+            ['macReqNote', 'serialReqNote'].forEach(function (id) {
+                const el = document.getElementById(id);
+                if (el) { el.textContent = ''; el.style.display = 'none'; }
+            });
+            const review = document.getElementById('reviewSection');
+            if (review) review.classList.add('hidden');
+            currentSecurityStatus = null;
+            const banner = document.getElementById('securityBanner');
+            if (banner) banner.classList.add('hidden');
         }
 
         function resetInputs() {
             resetSlot('id');
             resetSlot('dev');
             resetSlot('sn');
-            document.getElementById('inputSerialNumber').value = '';
             slotState = { id: null, dev: null, sn: null };
+            clearTransactionFields();
             renderUnclearHint([]);
             markMissingInputs();
             updateSlotStates();
             document.getElementById('securityBanner').classList.add('hidden');
+            applyStep2Lock();
         }
 
         // ==========================================
